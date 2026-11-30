@@ -6,6 +6,9 @@ import "./style.css";
 
 const simulation = new WorldSimulation();
 const canvasWrap = document.querySelector("#canvas-wrap");
+const yearReadout = document.querySelector("#year");
+const speedReadout = document.querySelector("#speed");
+const scaleReadout = document.querySelector("#scale");
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(42, 1, 0.01, 900);
 camera.position.set(0, 0, 34);
@@ -211,6 +214,17 @@ controls.target.set(0, 0, 0);
 controls.addEventListener("change", () => simulation.setCameraDistance((camera.position.length() - 10) * EARTH_RADIUS_KM / 10));
 simulation.setCameraDistance((camera.position.length() - 10) * EARTH_RADIUS_KM / 10);
 
+function formatDistance(distanceKm) {
+  if (distanceKm >= 1_000_000) return (distanceKm / 1_000_000).toFixed(1) + "M KM";
+  if (distanceKm >= 1_000) return Math.round(distanceKm).toLocaleString() + " KM";
+  return Math.round(distanceKm) + " KM";
+}
+function updateHud(snapshot) {
+  yearReadout.textContent = snapshot.timeLabel;
+  speedReadout.textContent = snapshot.speed === 0 ? "PAUSED" : snapshot.speed + "× " + (snapshot.speed === 1 ? "REAL TIME" : "ACCELERATED");
+  scaleReadout.textContent = simulation.detailBand().label + " · " + formatDistance(snapshot.cameraDistanceKm);
+}
+
 function resize() { const rect = canvasWrap.getBoundingClientRect(); camera.aspect = rect.width / Math.max(rect.height, 1); camera.updateProjectionMatrix(); renderer.setSize(rect.width, rect.height, false); }
 window.addEventListener("resize", resize);
 resize();
@@ -229,6 +243,7 @@ function frame(now) {
   previous = now;
   simulation.advance(deltaSeconds);
   controls.update();
+  updateHud(simulation.snapshot());
   if (Math.abs(simulation.year - lastTerrainYear) >= 0.5) updateWorldSurface();
   if (now - lastSpaceUpdate > 1000) { updateSpaceLayer(); lastSpaceUpdate = now; }
   renderer.render(scene, camera);

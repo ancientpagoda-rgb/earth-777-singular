@@ -9,13 +9,26 @@
   <body>
     <main id="app">
       <div id="canvas-wrap">
-        <div id="controls" aria-label="Simulation controls">
-          <button data-direction="-1" aria-label="Past"></button>
-          <button data-present aria-label="Present" class="active"></button>
-          <button data-direction="1" aria-label="Future"></button>
-          <button data-speed="0" aria-label="Pause"></button>
-          <button data-speed="1" aria-label="Actual speed" class="active"></button>
-          <button data-speed="100" aria-label="Fast speed"></button>
+        <div id="hud" aria-live="polite">
+          <div id="telemetry">
+            <strong id="year">PRESENT DAY</strong>
+            <span id="speed">1× REAL TIME</span>
+            <span id="scale">LANDSCAPE SCALE · 15,290 KM</span>
+          </div>
+          <div id="controls" aria-label="Simulation controls">
+            <span class="group-label">TIME</span>
+            <div class="group">
+              <button data-direction="-1" aria-label="Move into the past">← PAST</button>
+              <button data-present aria-label="Return to the present" class="active">PRESENT</button>
+              <button data-direction="1" aria-label="Move into the future">FUTURE →</button>
+            </div>
+            <span class="group-label">SPEED</span>
+            <div class="group">
+              <button data-speed="0" aria-label="Pause simulation">PAUSE</button>
+              <button data-speed="1" aria-label="Run at real time" class="active">1× REAL TIME</button>
+              <button data-speed="100" aria-label="Run at one hundred times real time">100×</button>
+            </div>
+          </div>
         </div>
       </div>
     </main>
