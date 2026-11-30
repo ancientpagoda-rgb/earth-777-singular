@@ -24,13 +24,20 @@ scene.add(sunLight);
 
 const textureLoader = new THREE.TextureLoader();
 textureLoader.setCrossOrigin("anonymous");
+const imageryDate = new Date().toISOString().slice(0, 10);
+const gibsMap = (layers, format = "image/jpeg", transparent = "false") => "https://gibs.earthdata.nasa.gov/wms/epsg4326/best/wms.cgi?SERVICE=WMS&REQUEST=GetMap&layers=" + layers + "&styles=&format=" + format + "&transparent=" + transparent + "&version=1.1.1&height=1024&width=2048&srs=EPSG:4326&bbox=-180,-90,180,90&time=" + imageryDate;
 const textureSources = {
-  day: "https://unpkg.com/three-globe/example/img/earth-blue-marble.jpg",
-  night: "https://unpkg.com/three-globe/example/img/earth-night.jpg",
-  clouds: "https://unpkg.com/three-globe/example/img/earth-clouds.png",
+  day: gibsMap("MODIS_Terra_CorrectedReflectance_TrueColor"),
+  night: gibsMap("VIIRS_CityLights_2012"),
+  clouds: gibsMap("MODIS_Terra_Cloud_Fraction_Day", "image/png", "true"),
   topography: "https://unpkg.com/three-globe/example/img/earth-topology.png"
 };
-const loadTexture = (url, onLoad) => textureLoader.load(url, (texture) => { texture.colorSpace = THREE.SRGBColorSpace; onLoad(texture); }, undefined, () => {});
+const fallbackTextureSources = {
+  day: "https://unpkg.com/three-globe/example/img/earth-blue-marble.jpg",
+  night: "https://unpkg.com/three-globe/example/img/earth-night.jpg",
+  clouds: "https://unpkg.com/three-globe/example/img/earth-clouds.png"
+};
+const loadTexture = (url, onLoad, fallbackUrl) => textureLoader.load(url, (texture) => { texture.colorSpace = THREE.SRGBColorSpace; onLoad(texture); }, undefined, () => { if (fallbackUrl) loadTexture(fallbackUrl, onLoad); });
 
 let surface;
 let nightSurface;
@@ -65,17 +72,17 @@ function buildEarth() {
   surface.name = "open-data-earth-surface";
   surface.userData.basePositions = geometry.attributes.position.array.slice();
   earthGroup.add(surface);
-  loadTexture(textureSources.day, (texture) => { surface.material.map = texture; surface.material.color.set("#ffffff"); surface.material.needsUpdate = true; });
+  loadTexture(textureSources.day, (texture) => { surface.material.map = texture; surface.material.color.set("#ffffff"); surface.material.needsUpdate = true; }, fallbackTextureSources.day);
 
   nightSurface = new THREE.Mesh(new THREE.SphereGeometry(10.015, 128, 80), new THREE.MeshBasicMaterial({ color: "#ffdca1", transparent: true, opacity: 0.72, blending: THREE.AdditiveBlending }));
   nightSurface.name = "open-data-night-lights";
   earthGroup.add(nightSurface);
-  loadTexture(textureSources.night, (texture) => { nightSurface.material.map = texture; nightSurface.material.needsUpdate = true; });
+  loadTexture(textureSources.night, (texture) => { nightSurface.material.map = texture; nightSurface.material.needsUpdate = true; }, fallbackTextureSources.night);
 
   cloudSurface = new THREE.Mesh(new THREE.SphereGeometry(10.12, 96, 64), new THREE.MeshPhongMaterial({ color: "#ffffff", transparent: true, opacity: 0.24, depthWrite: false }));
   cloudSurface.name = "open-data-cloud-layer";
   earthGroup.add(cloudSurface);
-  loadTexture(textureSources.clouds, (texture) => { cloudSurface.material.map = texture; cloudSurface.material.alphaMap = texture; cloudSurface.material.needsUpdate = true; });
+  loadTexture(textureSources.clouds, (texture) => { cloudSurface.material.map = texture; cloudSurface.material.alphaMap = texture; cloudSurface.material.needsUpdate = true; }, fallbackTextureSources.clouds);
   loadTexture(textureSources.topography, (texture) => {
     const source = texture.image;
     const sampleCanvas = document.createElement("canvas");

@@ -10,17 +10,17 @@ export const OPEN_DATA_LAYERS = Object.freeze({
   },
   earthDay: {
     name: "NASA Visible Earth Blue Marble",
-    url: "https://visibleearth.nasa.gov/images/57730/blue-marble-next-generation",
+    url: "https://gibs.earthdata.nasa.gov/",
     license: "NASA public domain"
   },
   earthNight: {
     name: "NASA Black Marble",
-    url: "https://earthobservatory.nasa.gov/features/NightLights",
+    url: "https://gibs.earthdata.nasa.gov/",
     license: "NASA public domain"
   },
   cloudLayer: {
     name: "NASA Earth Observatory cloud imagery",
-    url: "https://earthobservatory.nasa.gov/global-maps",
+    url: "https://gibs.earthdata.nasa.gov/",
     license: "NASA public domain"
   },
   terrain: {
