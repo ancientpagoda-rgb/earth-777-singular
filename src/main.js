@@ -228,7 +228,10 @@ function setView(mode) {
   } else {
     controls.target.copy(earthGroup.position);
     const sunDirection = earthGroup.position.clone().multiplyScalar(-1).normalize();
-    camera.position.copy(earthGroup.position).add(sunDirection.multiplyScalar(EARTH_SCENE_RADIUS * 3.4));
+    const reference = Math.abs(sunDirection.y) < 0.9 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0);
+    const tangent = new THREE.Vector3().crossVectors(sunDirection, reference).normalize();
+    const viewDirection = sunDirection.multiplyScalar(0.55).add(tangent.multiplyScalar(0.835).normalize()).normalize();
+    camera.position.copy(earthGroup.position).add(viewDirection.multiplyScalar(EARTH_SCENE_RADIUS * 3.4));
   }
   simulation.setCameraDistance(cameraDistanceKm());
   setActive(viewButtons, viewButtons.find((button) => button.dataset.view === viewMode));
