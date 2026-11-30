@@ -1,7 +1,9 @@
 import * as Astronomy from "astronomy-engine";
 
 export const EARTH_RADIUS_KM = 6371;
+const DAYS_PER_YEAR = 365.2425;
 export const ACTUAL_TIME_SCALE = 1;
+export const REAL_TIME_YEARS_PER_SECOND = 1 / (DAYS_PER_YEAR * 86400);
 export const OPEN_DATA_LAYERS = Object.freeze({
   orbitalEphemeris: {
     name: "Astronomy Engine",
@@ -43,7 +45,6 @@ const DETAIL_BANDS = Object.freeze([
 ]);
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const wrapLongitude = (longitude) => ((longitude + 180) % 360 + 360) % 360 - 180;
-const DAYS_PER_YEAR = 365.2425;
 
 export class WorldSimulation {
   constructor({ year = 0, seed = 777 } = {}) {
@@ -60,7 +61,7 @@ export class WorldSimulation {
   setPresent() { this.year = 0; this.speed = ACTUAL_TIME_SCALE; this.direction = 1; return this.snapshot(); }
   setCameraDistance(distanceKm) { this.cameraDistanceKm = clamp(Number(distanceKm) || EARTH_RADIUS_KM, EARTH_RADIUS_KM, 2_000_000); return this.detailBand(); }
   setFocus(latitude, longitude) { this.focus = { latitude: clamp(Number(latitude) || 0, -90, 90), longitude: wrapLongitude(Number(longitude) || 0) }; return { ...this.focus }; }
-  advance(realSeconds) { const seconds = Math.max(0, Number(realSeconds) || 0); this.elapsedSeconds += seconds; this.year += seconds * this.speed * this.direction; return this.snapshot(); }
+  advance(realSeconds) { const seconds = Math.max(0, Number(realSeconds) || 0); this.elapsedSeconds += seconds; this.year += seconds * REAL_TIME_YEARS_PER_SECOND * this.speed * this.direction; return this.snapshot(); }
   simulationDate(now = new Date()) { const date = new Date(now); date.setUTCDate(date.getUTCDate() + this.year * DAYS_PER_YEAR); return date; }
   timeLabel() { const amount = Math.round(Math.abs(this.year)); if (amount === 0) return "PRESENT DAY"; return amount.toLocaleString() + (this.year < 0 ? " years BP" : " years ahead"); }
   detailBand() {

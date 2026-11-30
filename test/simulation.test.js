@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Body } from "astronomy-engine";
-import { ACTUAL_TIME_SCALE, DAYS_PER_YEAR, DETAIL_BANDS, OPEN_DATA_LAYERS, WorldSimulation, wrapLongitude } from "../src/simulation.js";
+import { ACTUAL_TIME_SCALE, DAYS_PER_YEAR, DETAIL_BANDS, OPEN_DATA_LAYERS, REAL_TIME_YEARS_PER_SECOND, WorldSimulation, wrapLongitude } from "../src/simulation.js";
 
 test("simulation opens running at actual speed and moves in both time directions", () => {
   const simulation = new WorldSimulation({ seed: 7 });
@@ -9,15 +9,16 @@ test("simulation opens running at actual speed and moves in both time directions
   assert.equal(simulation.speed, ACTUAL_TIME_SCALE);
   assert.equal(simulation.timeLabel(), "PRESENT DAY");
   simulation.setDirection(-1);
-  simulation.advance(2);
-  assert.equal(simulation.year, -2);
+  simulation.advance(DAYS_PER_YEAR * 86400 * 2);
+  assert.ok(Math.abs(simulation.year + 2) < 1e-9);
   assert.equal(simulation.timeLabel(), "2 years BP");
   simulation.setDirection(1);
-  simulation.advance(1);
-  assert.equal(simulation.year, -1);
+  simulation.advance(DAYS_PER_YEAR * 86400);
+  assert.ok(Math.abs(simulation.year + 1) < 1e-9);
   simulation.setPresent();
   assert.equal(simulation.timeLabel(), "PRESENT DAY");
   assert.equal(simulation.speed, ACTUAL_TIME_SCALE);
+  assert.equal(REAL_TIME_YEARS_PER_SECOND, 1 / (DAYS_PER_YEAR * 86400));
 });
 
 test("detail bands, source registry, and terrain sampling are deterministic", () => {
