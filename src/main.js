@@ -167,6 +167,7 @@ const planets = planetSpecs.map(([body, radius, tint]) => {
   spaceGroup.add(mesh);
   return mesh;
 });
+let visualOrbitalPhase = 0;
 const sunMesh = new THREE.Mesh(new THREE.SphereGeometry(3.4, 32, 20), new THREE.MeshBasicMaterial({ color: "#ffd27a" }));
 sunMesh.name = "open-data-sun";
 spaceGroup.add(sunMesh);
@@ -188,16 +189,18 @@ function updateSpaceLayer() {
   const sunDirection = new THREE.Vector3(sunVector.x, sunVector.y, sunVector.z).normalize();
   sunMesh.position.copy(sunDirection).multiplyScalar(30);
   sunLight.position.copy(sunDirection).multiplyScalar(180);
-  for (const planet of planets) {
+  for (const [index, planet] of planets.entries()) {
     const vector = simulation.ephemeris(planet.userData.body);
     const distance = Math.sqrt(vector.x ** 2 + vector.y ** 2 + vector.z ** 2);
     const position = new THREE.Vector3(vector.x, vector.y, vector.z).normalize().multiplyScalar(18 + Math.log10(distance + 0.18) * 38);
+    position.applyAxisAngle(new THREE.Vector3(0, 1, 0), visualOrbitalPhase / Math.sqrt(index + 1));
     planet.position.copy(position);
     const scale = Math.max(0.22, Math.log10(planet.userData.radius + 1) * 0.45);
     planet.scale.setScalar(scale);
   }
   const moonVector = simulation.ephemeris(Body.Moon);
   moonMesh.position.set(moonVector.x, moonVector.z, moonVector.y).normalize().multiplyScalar(15.2);
+  moonMesh.position.applyAxisAngle(new THREE.Vector3(0, 1, 0), visualOrbitalPhase * 1.8);
   earthGroup.rotation.y = (simulation.simulationDate().getTime() / 86400000) * Math.PI * 2 / 0.99726968;
   if (cloudSurface) cloudSurface.rotation.y = earthGroup.rotation.y * 1.015;
 }
@@ -237,15 +240,16 @@ for (const button of directionButtons) button.addEventListener("click", () => { 
 document.querySelector("[data-present]").addEventListener("click", () => { simulation.setPresent(); setActive(directionButtons, document.querySelector("[data-present]")); setActive(speedButtons, speedButtons.find((candidate) => candidate.dataset.speed === "1")); updateWorldSurface(); updateSpaceLayer(); });
 
 let previous = performance.now();
-let lastSpaceUpdate = 0;
 function frame(now) {
   const deltaSeconds = Math.min((now - previous) / 1000, 0.1);
   previous = now;
   simulation.advance(deltaSeconds);
+  const visualRate = simulation.speed === 0 ? 0 : 0.08 + Math.log10(simulation.speed + 1) * 0.14;
+  visualOrbitalPhase += deltaSeconds * visualRate;
   controls.update();
   updateHud(simulation.snapshot());
   if (Math.abs(simulation.year - lastTerrainYear) >= 0.5) updateWorldSurface();
-  if (now - lastSpaceUpdate > 1000) { updateSpaceLayer(); lastSpaceUpdate = now; }
+  updateSpaceLayer();
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }
