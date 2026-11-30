@@ -51,6 +51,7 @@ controls.minDistance = 11.2;
 controls.maxDistance = 315;
 controls.target.set(0, 0, 0);
 controls.addEventListener("change", () => simulation.setCameraDistance((camera.position.length() - 10) * EARTH_RADIUS_KM / 10));
+simulation.setCameraDistance((camera.position.length() - 10) * EARTH_RADIUS_KM / 10);
 function resize() { const rect = canvasWrap.getBoundingClientRect(); camera.aspect = rect.width / Math.max(rect.height, 1); camera.updateProjectionMatrix(); renderer.setSize(rect.width, rect.height, false); }
 window.addEventListener("resize", resize);
 resize();
