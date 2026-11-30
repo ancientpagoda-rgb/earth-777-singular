@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { Body } from "astronomy-engine";
-import { EARTH_RADIUS_KM, OPEN_DATA_LAYERS, WorldSimulation } from "./simulation.js";
+import { Body, HelioVector } from "astronomy-engine";
+import { ASTRONOMICAL_UNIT_KM, EARTH_RADIUS_KM, OPEN_DATA_LAYERS, SCENE_UNITS_PER_AU, WorldSimulation } from "./simulation.js";
 import "./style.css";
 
 const simulation = new WorldSimulation();
@@ -11,9 +11,11 @@ const speedReadout = document.querySelector("#speed");
 const scaleReadout = document.querySelector("#scale");
 const celestialReadout = document.querySelector("#celestial");
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(42, 1, 0.01, 900);
-camera.position.set(0, 0, 34);
-const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+const EARTH_SCENE_RADIUS = EARTH_RADIUS_KM / ASTRONOMICAL_UNIT_KM * SCENE_UNITS_PER_AU;
+const earthRadiusScale = (radiusKm) => radiusKm / ASTRONOMICAL_UNIT_KM * SCENE_UNITS_PER_AU;
+const camera = new THREE.PerspectiveCamera(42, 1, 0.000001, 12000);
+camera.position.set(0, 0, 1);
+const renderer = new THREE.WebGLRenderer({ antialias: true, logarithmicDepthBuffer: true, powerPreference: "high-performance" });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 canvasWrap.appendChild(renderer.domElement);
@@ -25,6 +27,7 @@ const ambient = new THREE.HemisphereLight("#9fc9ef", "#02040b", 0.46);
 scene.add(ambient);
 const sunLight = new THREE.DirectionalLight("#fff4d6", 2.8);
 scene.add(sunLight);
+scene.add(sunLight.target);
 
 const textureLoader = new THREE.TextureLoader();
 textureLoader.setCrossOrigin("anonymous");
@@ -63,7 +66,8 @@ function updateWorldSurface() {
     const latitude = Math.asin(scratchNormal.y) * 180 / Math.PI;
     const longitude = Math.atan2(scratchNormal.z, scratchNormal.x) * 180 / Math.PI;
     const height = topologySampler ? topologySampler(latitude, longitude) : simulation.terrainHeightMeters(latitude, longitude);
-    position.setXYZ(i, base[offset] + scratchNormal.x * height / 4200, base[offset + 1] + scratchNormal.y * height / 4200, base[offset + 2] + scratchNormal.z * height / 4200);
+    const elevation = earthRadiusScale(height / 1000);
+    position.setXYZ(i, base[offset] + scratchNormal.x * elevation, base[offset + 1] + scratchNormal.y * elevation, base[offset + 2] + scratchNormal.z * elevation);
   }
   position.needsUpdate = true;
   geometry.computeVertexNormals();
@@ -71,19 +75,19 @@ function updateWorldSurface() {
 }
 
 function buildEarth() {
-  const geometry = new THREE.SphereGeometry(10, 128, 80);
+  const geometry = new THREE.SphereGeometry(EARTH_SCENE_RADIUS, 128, 80);
   surface = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: "#2b6281", roughness: 0.9, metalness: 0.02 }));
   surface.name = "open-data-earth-surface";
   surface.userData.basePositions = geometry.attributes.position.array.slice();
   earthGroup.add(surface);
   loadTexture(textureSources.day, (texture) => { surface.material.map = texture; surface.material.color.set("#ffffff"); surface.material.needsUpdate = true; }, fallbackTextureSources.day);
 
-  nightSurface = new THREE.Mesh(new THREE.SphereGeometry(10.015, 128, 80), new THREE.MeshBasicMaterial({ color: "#ffdca1", transparent: true, opacity: 0.72, blending: THREE.AdditiveBlending }));
+  nightSurface = new THREE.Mesh(new THREE.SphereGeometry(EARTH_SCENE_RADIUS * 1.002, 128, 80), new THREE.MeshBasicMaterial({ color: "#ffdca1", transparent: true, opacity: 0.72, blending: THREE.AdditiveBlending }));
   nightSurface.name = "open-data-night-lights";
   earthGroup.add(nightSurface);
   loadTexture(textureSources.night, (texture) => { nightSurface.material.map = texture; nightSurface.material.needsUpdate = true; }, fallbackTextureSources.night);
 
-  cloudSurface = new THREE.Mesh(new THREE.SphereGeometry(10.12, 96, 64), new THREE.MeshPhongMaterial({ color: "#ffffff", transparent: true, opacity: 0.24, depthWrite: false }));
+  cloudSurface = new THREE.Mesh(new THREE.SphereGeometry(EARTH_SCENE_RADIUS * 1.016, 96, 64), new THREE.MeshPhongMaterial({ color: "#ffffff", transparent: true, opacity: 0.24, depthWrite: false }));
   cloudSurface.name = "open-data-cloud-layer";
   earthGroup.add(cloudSurface);
   loadTexture(textureSources.clouds, (texture) => { cloudSurface.material.map = texture; cloudSurface.material.alphaMap = texture; cloudSurface.material.needsUpdate = true; }, fallbackTextureSources.clouds);
@@ -105,7 +109,7 @@ function buildEarth() {
     updateWorldSurface();
   });
 
-  const atmosphere = new THREE.Mesh(new THREE.SphereGeometry(10.36, 64, 40), new THREE.MeshBasicMaterial({ color: "#58b8ff", transparent: true, opacity: 0.095, side: THREE.BackSide, depthWrite: false }));
+  const atmosphere = new THREE.Mesh(new THREE.SphereGeometry(EARTH_SCENE_RADIUS * 1.02, 64, 40), new THREE.MeshBasicMaterial({ color: "#58b8ff", transparent: true, opacity: 0.095, side: THREE.BackSide, depthWrite: false }));
   atmosphere.name = "open-data-atmosphere-shell";
   earthGroup.add(atmosphere);
   updateWorldSurface();
@@ -158,11 +162,11 @@ function loadOpenStarCatalog() {
 }
 
 const planetSpecs = [
-  [Body.Mercury, 0.38, "#a99683"], [Body.Venus, 0.95, "#d9b37e"], [Body.Mars, 0.53, "#c35c45"],
-  [Body.Jupiter, 11.2, "#d1b18b"], [Body.Saturn, 9.45, "#d8c28f"], [Body.Uranus, 4.0, "#91c9d6"], [Body.Neptune, 3.88, "#5c85db"]
+  [Body.Mercury, 2439.7, "#a99683"], [Body.Venus, 6051.8, "#d9b37e"], [Body.Mars, 3389.5, "#c35c45"],
+  [Body.Jupiter, 69911, "#d1b18b"], [Body.Saturn, 58232, "#d8c28f"], [Body.Uranus, 25362, "#91c9d6"], [Body.Neptune, 24622, "#5c85db"]
 ];
 const planets = planetSpecs.map(([body, radius, tint]) => {
-  const mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), new THREE.MeshStandardMaterial({ color: tint, roughness: 0.76, emissive: tint, emissiveIntensity: 0.035 }));
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(earthRadiusScale(radius), 24, 16), new THREE.MeshStandardMaterial({ color: tint, roughness: 0.76, emissive: tint, emissiveIntensity: 0.035 }));
   mesh.name = "open-data-" + body.toLowerCase();
   mesh.userData = { body, radius };
   spaceGroup.add(mesh);
@@ -170,39 +174,29 @@ const planets = planetSpecs.map(([body, radius, tint]) => {
 });
 let visualDateOffsetDays = 0;
 const VISUAL_ORBIT_DAYS_PER_SECOND = 0.5;
-const sunMesh = new THREE.Mesh(new THREE.SphereGeometry(3.4, 32, 20), new THREE.MeshBasicMaterial({ color: "#ffd27a" }));
+const sunMesh = new THREE.Mesh(new THREE.SphereGeometry(earthRadiusScale(695700), 32, 20), new THREE.MeshBasicMaterial({ color: "#ffd27a" }));
 sunMesh.name = "open-data-sun";
 spaceGroup.add(sunMesh);
-const moonMesh = new THREE.Mesh(new THREE.SphereGeometry(0.75, 24, 16), new THREE.MeshStandardMaterial({ color: "#aeb6c1", roughness: 0.96 }));
+const moonMesh = new THREE.Mesh(new THREE.SphereGeometry(earthRadiusScale(1737.4), 24, 16), new THREE.MeshStandardMaterial({ color: "#aeb6c1", roughness: 0.96 }));
 moonMesh.name = "open-data-moon";
 spaceGroup.add(moonMesh);
 
-function addOrbitRing(radius) {
-  const points = [];
-  for (let i = 0; i <= 128; i += 1) { const angle = i / 128 * Math.PI * 2; points.push(new THREE.Vector3(Math.cos(angle) * radius, 0, Math.sin(angle) * radius)); }
-  const ring = new THREE.Line(new THREE.BufferGeometry().setFromPoints(points), new THREE.LineBasicMaterial({ color: "#83a5c2", transparent: true, opacity: 0.12 }));
-  ring.name = "open-data-orbital-reference";
-  spaceGroup.add(ring);
-}
-for (const radius of [25, 34, 45, 58, 72, 88]) addOrbitRing(radius);
-
 function updateSpaceLayer() {
   const visualDate = new Date(Date.now() + visualDateOffsetDays * 86400000);
-  const toScenePosition = (vector) => {
-    const distance = Math.hypot(vector.x, vector.y, vector.z);
-    const displayDistance = 15 + Math.log10(1 + distance) * 30;
-    return new THREE.Vector3(vector.x, vector.z, vector.y).normalize().multiplyScalar(displayDistance);
-  };
-  const sunPosition = toScenePosition(simulation.ephemeris(Body.Sun, visualDate));
-  sunMesh.position.copy(sunPosition);
-  sunLight.position.copy(sunPosition).normalize().multiplyScalar(180);
+  const simulationDate = simulation.simulationDate(visualDate);
+  const toSceneVector = (vector) => new THREE.Vector3(vector.x, vector.z, vector.y).multiplyScalar(SCENE_UNITS_PER_AU);
+  const earthPosition = toSceneVector(HelioVector(Body.Earth, simulationDate));
+  earthGroup.position.copy(earthPosition);
+  sunMesh.position.set(0, 0, 0);
+  sunLight.position.set(0, 0, 0);
+  sunLight.target.position.copy(earthPosition);
   for (const planet of planets) {
-    planet.position.copy(toScenePosition(simulation.ephemeris(planet.userData.body, visualDate)));
-    const scale = Math.max(0.22, Math.log10(planet.userData.radius + 1) * 0.45);
-    planet.scale.setScalar(scale);
+    planet.position.copy(toSceneVector(HelioVector(planet.userData.body, simulationDate)));
+    planet.scale.setScalar(1);
   }
-  moonMesh.position.copy(toScenePosition(simulation.ephemeris(Body.Moon, visualDate)));
-  earthGroup.rotation.y = (simulation.simulationDate().getTime() / 86400000) * Math.PI * 2 / 0.99726968;
+  const moonVector = simulation.ephemeris(Body.Moon, visualDate);
+  moonMesh.position.copy(earthPosition).add(toSceneVector(moonVector));
+  earthGroup.rotation.y = simulationDate.getTime() / 86400000 * Math.PI * 2 / 0.99726968;
   if (cloudSurface) cloudSurface.rotation.y = earthGroup.rotation.y * 1.015;
 }
 
@@ -212,11 +206,27 @@ loadOpenStarCatalog();
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.dampingFactor = 0.08;
-controls.minDistance = 10.9;
-controls.maxDistance = 460;
+controls.minDistance = EARTH_SCENE_RADIUS * 1.15;
+controls.maxDistance = 10000;
 controls.target.set(0, 0, 0);
-controls.addEventListener("change", () => simulation.setCameraDistance((camera.position.length() - 10) * EARTH_RADIUS_KM / 10));
-simulation.setCameraDistance((camera.position.length() - 10) * EARTH_RADIUS_KM / 10);
+let viewMode = "local";
+const viewButtons = [...document.querySelectorAll("[data-view]")];
+function cameraDistanceKm() { return camera.position.distanceTo(controls.target) / SCENE_UNITS_PER_AU * ASTRONOMICAL_UNIT_KM; }
+function setView(mode) {
+  viewMode = mode === "system" ? "system" : "local";
+  controls.enableDamping = viewMode === "system";
+  if (viewMode === "system") {
+    controls.target.set(0, 0, 0);
+    camera.position.set(0, 0, 8500);
+  } else {
+    controls.target.copy(earthGroup.position);
+    camera.position.copy(earthGroup.position).add(new THREE.Vector3(0, 0, EARTH_SCENE_RADIUS * 3.4));
+  }
+  simulation.setCameraDistance(cameraDistanceKm());
+  setActive(viewButtons, viewButtons.find((button) => button.dataset.view === viewMode));
+  controls.update();
+}
+controls.addEventListener("change", () => simulation.setCameraDistance(cameraDistanceKm()));
 
 function formatDistance(distanceKm) {
   if (distanceKm >= 1_000_000) return (distanceKm / 1_000_000).toFixed(1) + "M KM";
@@ -226,8 +236,8 @@ function formatDistance(distanceKm) {
 function updateHud(snapshot) {
   yearReadout.textContent = snapshot.timeLabel;
   speedReadout.textContent = snapshot.speed === 0 ? "PAUSED" : snapshot.speed + "× " + (snapshot.speed === 1 ? "REAL TIME" : "ACCELERATED");
-  scaleReadout.textContent = simulation.detailBand().label + " · " + formatDistance(snapshot.cameraDistanceKm);
-  celestialReadout.textContent = snapshot.speed === 0 ? "GEOCENTRIC SKY · ORBIT VIEW PAUSED" : "GEOCENTRIC SKY · ORBIT VIEW " + (VISUAL_ORBIT_DAYS_PER_SECOND * snapshot.speed).toFixed(1) + " D/S";
+  scaleReadout.textContent = viewMode === "system" ? "TRUE SCALE · 1 AU = 149,597,870 KM" : "TRUE EARTH RADIUS · 6,371 KM · " + formatDistance(snapshot.cameraDistanceKm) + " VIEW DISTANCE";
+  celestialReadout.textContent = snapshot.speed === 0 ? "HELIOCENTRIC · ORBIT VIEW PAUSED" : "HELIOCENTRIC · ORBIT VIEW " + (VISUAL_ORBIT_DAYS_PER_SECOND * snapshot.speed).toFixed(1) + " D/S";
 }
 
 function resize() { const rect = canvasWrap.getBoundingClientRect(); camera.aspect = rect.width / Math.max(rect.height, 1); camera.updateProjectionMatrix(); renderer.setSize(rect.width, rect.height, false); }
@@ -237,6 +247,7 @@ resize();
 const speedButtons = [...document.querySelectorAll("[data-speed]")];
 const directionButtons = [...document.querySelectorAll("[data-direction]")];
 function setActive(buttons, active) { buttons.forEach((candidate) => candidate.classList.toggle("active", candidate === active)); }
+for (const button of viewButtons) button.addEventListener("click", () => setView(button.dataset.view));
 for (const button of speedButtons) button.addEventListener("click", () => { simulation.setSpeed(button.dataset.speed); setActive(speedButtons, button); });
 for (const button of directionButtons) button.addEventListener("click", () => { simulation.setDirection(button.dataset.direction); simulation.setSpeed(1); setActive(directionButtons, button); setActive(speedButtons, speedButtons.find((candidate) => candidate.dataset.speed === "1")); });
 document.querySelector("[data-present]").addEventListener("click", () => { simulation.setPresent(); visualDateOffsetDays = 0; setActive(directionButtons, document.querySelector("[data-present]")); setActive(speedButtons, speedButtons.find((candidate) => candidate.dataset.speed === "1")); updateWorldSurface(); updateSpaceLayer(); });
@@ -247,14 +258,20 @@ function frame(now) {
   previous = now;
   simulation.advance(deltaSeconds);
   visualDateOffsetDays += deltaSeconds * VISUAL_ORBIT_DAYS_PER_SECOND * simulation.speed * simulation.direction;
+  updateSpaceLayer();
+  if (viewMode === "local") {
+    const offset = camera.position.clone().sub(controls.target);
+    controls.target.copy(earthGroup.position);
+    camera.position.copy(earthGroup.position).add(offset);
+  }
   controls.update();
   updateHud(simulation.snapshot());
   if (Math.abs(simulation.year - lastTerrainYear) >= 0.5) updateWorldSurface();
-  updateSpaceLayer();
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }
 updateSpaceLayer();
+setView("local");
 requestAnimationFrame(frame);
 
 export { scene, camera, simulation, OPEN_DATA_LAYERS };

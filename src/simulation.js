@@ -1,6 +1,8 @@
 import * as Astronomy from "astronomy-engine";
 
 export const EARTH_RADIUS_KM = 6371;
+export const ASTRONOMICAL_UNIT_KM = 149597870.7;
+export const SCENE_UNITS_PER_AU = 100;
 const DAYS_PER_YEAR = 365.2425;
 export const ACTUAL_TIME_SCALE = 1;
 export const REAL_TIME_YEARS_PER_SECOND = 1 / (DAYS_PER_YEAR * 86400);
