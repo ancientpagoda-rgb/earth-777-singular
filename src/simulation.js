@@ -74,7 +74,7 @@ export class WorldSimulation {
     return DETAIL_BANDS[3];
   }
   terrainHeightMeters(latitude, longitude) { const lat = latitude * Math.PI / 180; const lon = longitude * Math.PI / 180; const phase = this.year / 100_000 + this.seed * 0.013; return Math.round(1800 * Math.sin(lat * 3.1 + phase * 0.17) * Math.cos(lon * 2.2 - phase * 0.11) + 700 * Math.sin(lon * 5.7 + lat * 1.4) + 180 * Math.cos(lat * 9 - lon * 3 + phase)); }
-  ephemeris(body, now = new Date()) { return Astronomy.GeoVector(body, this.simulationDate(now), true); }
+  ephemeris(body, now = this.presentDate) { return Astronomy.GeoVector(body, this.simulationDate(now), true); }
   snapshot() { return { year: this.year, speed: this.speed, direction: this.direction, elapsedSeconds: this.elapsedSeconds, cameraDistanceKm: this.cameraDistanceKm, detail: this.detailBand().id, focus: { ...this.focus }, timeLabel: this.timeLabel() }; }
 }
 
