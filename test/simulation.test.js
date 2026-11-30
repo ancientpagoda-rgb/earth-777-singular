@@ -21,6 +21,18 @@ test("simulation opens running at actual speed and moves in both time directions
   assert.equal(REAL_TIME_YEARS_PER_SECOND, 1 / (DAYS_PER_YEAR * 86400));
 });
 
+test("real-time date advancement preserves sub-day precision", () => {
+  const simulation = new WorldSimulation();
+  const before = simulation.simulationDate();
+  simulation.advance(1);
+  const after = simulation.simulationDate();
+  assert.equal(after.getTime() - before.getTime(), 1000);
+  simulation.setSpeed(0);
+  const paused = simulation.simulationDate();
+  simulation.advance(10);
+  assert.equal(simulation.simulationDate().getTime(), paused.getTime());
+});
+
 test("detail bands, source registry, and terrain sampling are deterministic", () => {
   assert.deepEqual(DETAIL_BANDS.map(({ id }) => id), ["orbital", "regional", "landscape", "ground"]);
   const a = new WorldSimulation({ seed: 99 });

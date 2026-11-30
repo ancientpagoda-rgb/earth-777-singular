@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { Body, HelioVector } from "astronomy-engine";
+import { Body, GeoVector, HelioVector } from "astronomy-engine";
 import { ASTRONOMICAL_UNIT_KM, EARTH_RADIUS_KM, OPEN_DATA_LAYERS, SCENE_UNITS_PER_AU, WorldSimulation } from "./simulation.js";
 import "./style.css";
 
@@ -172,8 +172,6 @@ const planets = planetSpecs.map(([body, radius, tint]) => {
   spaceGroup.add(mesh);
   return mesh;
 });
-let visualDateOffsetDays = 0;
-const VISUAL_ORBIT_DAYS_PER_SECOND = 0.5;
 const sunMesh = new THREE.Mesh(new THREE.SphereGeometry(earthRadiusScale(695700), 32, 20), new THREE.MeshBasicMaterial({ color: "#ffd27a" }));
 sunMesh.name = "open-data-sun";
 spaceGroup.add(sunMesh);
@@ -182,8 +180,7 @@ moonMesh.name = "open-data-moon";
 spaceGroup.add(moonMesh);
 
 function updateSpaceLayer() {
-  const visualDate = new Date(Date.now() + visualDateOffsetDays * 86400000);
-  const simulationDate = simulation.simulationDate(visualDate);
+  const simulationDate = simulation.simulationDate();
   const toSceneVector = (vector) => new THREE.Vector3(vector.x, vector.z, vector.y).multiplyScalar(SCENE_UNITS_PER_AU);
   const earthPosition = toSceneVector(HelioVector(Body.Earth, simulationDate));
   earthGroup.position.copy(earthPosition);
@@ -194,7 +191,7 @@ function updateSpaceLayer() {
     planet.position.copy(toSceneVector(HelioVector(planet.userData.body, simulationDate)));
     planet.scale.setScalar(1);
   }
-  const moonVector = simulation.ephemeris(Body.Moon, visualDate);
+  const moonVector = GeoVector(Body.Moon, simulationDate, true);
   moonMesh.position.copy(earthPosition).add(toSceneVector(moonVector));
   earthGroup.rotation.y = simulationDate.getTime() / 86400000 * Math.PI * 2 / 0.99726968;
   if (cloudSurface) cloudSurface.rotation.y = earthGroup.rotation.y * 1.015;
@@ -237,7 +234,7 @@ function updateHud(snapshot) {
   yearReadout.textContent = snapshot.timeLabel;
   speedReadout.textContent = snapshot.speed === 0 ? "PAUSED" : snapshot.speed + "× " + (snapshot.speed === 1 ? "REAL TIME" : "ACCELERATED");
   scaleReadout.textContent = viewMode === "system" ? "TRUE SCALE · 1 AU = 149,597,870 KM" : "TRUE EARTH RADIUS · 6,371 KM · " + formatDistance(snapshot.cameraDistanceKm) + " VIEW DISTANCE";
-  celestialReadout.textContent = snapshot.speed === 0 ? "HELIOCENTRIC · ORBIT VIEW PAUSED" : "HELIOCENTRIC · ORBIT VIEW " + (VISUAL_ORBIT_DAYS_PER_SECOND * snapshot.speed).toFixed(1) + " D/S";
+  celestialReadout.textContent = snapshot.speed === 0 ? "HELIOCENTRIC · EPHEMERIS PAUSED" : snapshot.speed === 1 ? "HELIOCENTRIC · REAL-TIME EPHEMERIS" : "HELIOCENTRIC · " + snapshot.speed + "× EPHEMERIS";
 }
 
 function resize() { const rect = canvasWrap.getBoundingClientRect(); camera.aspect = rect.width / Math.max(rect.height, 1); camera.updateProjectionMatrix(); renderer.setSize(rect.width, rect.height, false); }
@@ -250,14 +247,13 @@ function setActive(buttons, active) { buttons.forEach((candidate) => candidate.c
 for (const button of viewButtons) button.addEventListener("click", () => setView(button.dataset.view));
 for (const button of speedButtons) button.addEventListener("click", () => { simulation.setSpeed(button.dataset.speed); setActive(speedButtons, button); });
 for (const button of directionButtons) button.addEventListener("click", () => { simulation.setDirection(button.dataset.direction); simulation.setSpeed(1); setActive(directionButtons, button); setActive(speedButtons, speedButtons.find((candidate) => candidate.dataset.speed === "1")); });
-document.querySelector("[data-present]").addEventListener("click", () => { simulation.setPresent(); visualDateOffsetDays = 0; setActive(directionButtons, document.querySelector("[data-present]")); setActive(speedButtons, speedButtons.find((candidate) => candidate.dataset.speed === "1")); updateWorldSurface(); updateSpaceLayer(); });
+document.querySelector("[data-present]").addEventListener("click", () => { simulation.setPresent(); setActive(directionButtons, document.querySelector("[data-present]")); setActive(speedButtons, speedButtons.find((candidate) => candidate.dataset.speed === "1")); updateWorldSurface(); updateSpaceLayer(); });
 
 let previous = performance.now();
 function frame(now) {
   const deltaSeconds = Math.min((now - previous) / 1000, 0.1);
   previous = now;
   simulation.advance(deltaSeconds);
-  visualDateOffsetDays += deltaSeconds * VISUAL_ORBIT_DAYS_PER_SECOND * simulation.speed * simulation.direction;
   updateSpaceLayer();
   if (viewMode === "local") {
     const offset = camera.position.clone().sub(controls.target);
