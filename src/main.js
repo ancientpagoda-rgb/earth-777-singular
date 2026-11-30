@@ -130,7 +130,10 @@ function geographicPoint(latitude, longitude, radius, target = new THREE.Vector3
   const lat = latitude * Math.PI / 180;
   const lon = longitude * Math.PI / 180;
   const cosLatitude = Math.cos(lat);
-  return target.set(cosLatitude * Math.cos(lon) * radius, Math.sin(lat) * radius, cosLatitude * Math.sin(lon) * radius);
+  // SphereGeometry's UV seam starts at -180° and advances with a negative
+  // geographic longitude on its Z axis. Match that handedness so rivers sit
+  // on the same coastlines as the equirectangular Blue Marble texture.
+  return target.set(cosLatitude * Math.cos(lon) * radius, Math.sin(lat) * radius, -cosLatitude * Math.sin(lon) * radius);
 }
 
 function addRiverCoordinates(coordinates, positions, radius) {
