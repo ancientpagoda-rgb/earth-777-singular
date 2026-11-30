@@ -9,6 +9,7 @@ const canvasWrap = document.querySelector("#canvas-wrap");
 const yearReadout = document.querySelector("#year");
 const speedReadout = document.querySelector("#speed");
 const scaleReadout = document.querySelector("#scale");
+const celestialReadout = document.querySelector("#celestial");
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(42, 1, 0.01, 900);
 camera.position.set(0, 0, 34);
@@ -167,7 +168,8 @@ const planets = planetSpecs.map(([body, radius, tint]) => {
   spaceGroup.add(mesh);
   return mesh;
 });
-let visualOrbitalPhase = 0;
+let visualDateOffsetDays = 0;
+const VISUAL_ORBIT_DAYS_PER_SECOND = 0.5;
 const sunMesh = new THREE.Mesh(new THREE.SphereGeometry(3.4, 32, 20), new THREE.MeshBasicMaterial({ color: "#ffd27a" }));
 sunMesh.name = "open-data-sun";
 spaceGroup.add(sunMesh);
@@ -185,22 +187,21 @@ function addOrbitRing(radius) {
 for (const radius of [25, 34, 45, 58, 72, 88]) addOrbitRing(radius);
 
 function updateSpaceLayer() {
-  const sunVector = simulation.ephemeris(Body.Sun);
-  const sunDirection = new THREE.Vector3(sunVector.x, sunVector.y, sunVector.z).normalize();
-  sunMesh.position.copy(sunDirection).multiplyScalar(30);
-  sunLight.position.copy(sunDirection).multiplyScalar(180);
-  for (const [index, planet] of planets.entries()) {
-    const vector = simulation.ephemeris(planet.userData.body);
-    const distance = Math.sqrt(vector.x ** 2 + vector.y ** 2 + vector.z ** 2);
-    const position = new THREE.Vector3(vector.x, vector.y, vector.z).normalize().multiplyScalar(18 + Math.log10(distance + 0.18) * 38);
-    position.applyAxisAngle(new THREE.Vector3(0, 1, 0), visualOrbitalPhase / Math.sqrt(index + 1));
-    planet.position.copy(position);
+  const visualDate = new Date(Date.now() + visualDateOffsetDays * 86400000);
+  const toScenePosition = (vector) => {
+    const distance = Math.hypot(vector.x, vector.y, vector.z);
+    const displayDistance = 15 + Math.log10(1 + distance) * 30;
+    return new THREE.Vector3(vector.x, vector.z, vector.y).normalize().multiplyScalar(displayDistance);
+  };
+  const sunPosition = toScenePosition(simulation.ephemeris(Body.Sun, visualDate));
+  sunMesh.position.copy(sunPosition);
+  sunLight.position.copy(sunPosition).normalize().multiplyScalar(180);
+  for (const planet of planets) {
+    planet.position.copy(toScenePosition(simulation.ephemeris(planet.userData.body, visualDate)));
     const scale = Math.max(0.22, Math.log10(planet.userData.radius + 1) * 0.45);
     planet.scale.setScalar(scale);
   }
-  const moonVector = simulation.ephemeris(Body.Moon);
-  moonMesh.position.set(moonVector.x, moonVector.z, moonVector.y).normalize().multiplyScalar(15.2);
-  moonMesh.position.applyAxisAngle(new THREE.Vector3(0, 1, 0), visualOrbitalPhase * 1.8);
+  moonMesh.position.copy(toScenePosition(simulation.ephemeris(Body.Moon, visualDate)));
   earthGroup.rotation.y = (simulation.simulationDate().getTime() / 86400000) * Math.PI * 2 / 0.99726968;
   if (cloudSurface) cloudSurface.rotation.y = earthGroup.rotation.y * 1.015;
 }
@@ -226,6 +227,7 @@ function updateHud(snapshot) {
   yearReadout.textContent = snapshot.timeLabel;
   speedReadout.textContent = snapshot.speed === 0 ? "PAUSED" : snapshot.speed + "× " + (snapshot.speed === 1 ? "REAL TIME" : "ACCELERATED");
   scaleReadout.textContent = simulation.detailBand().label + " · " + formatDistance(snapshot.cameraDistanceKm);
+  celestialReadout.textContent = snapshot.speed === 0 ? "GEOCENTRIC SKY · ORBIT VIEW PAUSED" : "GEOCENTRIC SKY · ORBIT VIEW " + (VISUAL_ORBIT_DAYS_PER_SECOND * snapshot.speed).toFixed(1) + " D/S";
 }
 
 function resize() { const rect = canvasWrap.getBoundingClientRect(); camera.aspect = rect.width / Math.max(rect.height, 1); camera.updateProjectionMatrix(); renderer.setSize(rect.width, rect.height, false); }
@@ -237,15 +239,14 @@ const directionButtons = [...document.querySelectorAll("[data-direction]")];
 function setActive(buttons, active) { buttons.forEach((candidate) => candidate.classList.toggle("active", candidate === active)); }
 for (const button of speedButtons) button.addEventListener("click", () => { simulation.setSpeed(button.dataset.speed); setActive(speedButtons, button); });
 for (const button of directionButtons) button.addEventListener("click", () => { simulation.setDirection(button.dataset.direction); simulation.setSpeed(1); setActive(directionButtons, button); setActive(speedButtons, speedButtons.find((candidate) => candidate.dataset.speed === "1")); });
-document.querySelector("[data-present]").addEventListener("click", () => { simulation.setPresent(); setActive(directionButtons, document.querySelector("[data-present]")); setActive(speedButtons, speedButtons.find((candidate) => candidate.dataset.speed === "1")); updateWorldSurface(); updateSpaceLayer(); });
+document.querySelector("[data-present]").addEventListener("click", () => { simulation.setPresent(); visualDateOffsetDays = 0; setActive(directionButtons, document.querySelector("[data-present]")); setActive(speedButtons, speedButtons.find((candidate) => candidate.dataset.speed === "1")); updateWorldSurface(); updateSpaceLayer(); });
 
 let previous = performance.now();
 function frame(now) {
   const deltaSeconds = Math.min((now - previous) / 1000, 0.1);
   previous = now;
   simulation.advance(deltaSeconds);
-  const visualRate = simulation.speed === 0 ? 0 : 0.08 + Math.log10(simulation.speed + 1) * 0.14;
-  visualOrbitalPhase += deltaSeconds * visualRate;
+  visualDateOffsetDays += deltaSeconds * VISUAL_ORBIT_DAYS_PER_SECOND * simulation.speed * simulation.direction;
   controls.update();
   updateHud(simulation.snapshot());
   if (Math.abs(simulation.year - lastTerrainYear) >= 0.5) updateWorldSurface();
