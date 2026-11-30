@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { Body, GeoVector, HelioVector } from "astronomy-engine";
+import { Body, GeoVector, HelioVector, SiderealTime } from "astronomy-engine";
 import { ASTRONOMICAL_UNIT_KM, EARTH_RADIUS_KM, OPEN_DATA_LAYERS, SCENE_UNITS_PER_AU, WorldSimulation } from "./simulation.js";
 import "./style.css";
 
@@ -23,11 +23,10 @@ canvasWrap.appendChild(renderer.domElement);
 const earthGroup = new THREE.Group();
 const spaceGroup = new THREE.Group();
 scene.add(earthGroup, spaceGroup);
-const ambient = new THREE.HemisphereLight("#9fc9ef", "#02040b", 0.46);
+const ambient = new THREE.HemisphereLight("#587797", "#02040b", 0.08);
 scene.add(ambient);
-const sunLight = new THREE.DirectionalLight("#fff4d6", 2.8);
+const sunLight = new THREE.PointLight("#fff4d6", 250000, 0, 2);
 scene.add(sunLight);
-scene.add(sunLight.target);
 
 const textureLoader = new THREE.TextureLoader();
 textureLoader.setCrossOrigin("anonymous");
@@ -82,10 +81,21 @@ function buildEarth() {
   earthGroup.add(surface);
   loadTexture(textureSources.day, (texture) => { surface.material.map = texture; surface.material.color.set("#ffffff"); surface.material.needsUpdate = true; }, fallbackTextureSources.day);
 
-  nightSurface = new THREE.Mesh(new THREE.SphereGeometry(EARTH_SCENE_RADIUS * 1.002, 128, 80), new THREE.MeshBasicMaterial({ color: "#ffdca1", transparent: true, opacity: 0.72, blending: THREE.AdditiveBlending }));
+  nightSurface = new THREE.Mesh(
+    new THREE.SphereGeometry(EARTH_SCENE_RADIUS * 1.002, 128, 80),
+    new THREE.ShaderMaterial({
+      uniforms: { map: { value: null }, sunDirection: { value: new THREE.Vector3(1, 0, 0) } },
+      vertexShader: `varying vec2 vUv; varying vec3 vWorldNormal; void main() { vUv = uv; vWorldNormal = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+      fragmentShader: `uniform sampler2D map; uniform vec3 sunDirection; varying vec2 vUv; varying vec3 vWorldNormal; void main() { float sunFacing = dot(normalize(vWorldNormal), normalize(sunDirection)); float night = 1.0 - smoothstep(-0.18, 0.04, sunFacing); vec3 lights = texture2D(map, vUv).rgb; float brightness = dot(lights, vec3(0.299, 0.587, 0.114)); float alpha = brightness * night * 0.9; if (alpha < 0.01) discard; gl_FragColor = vec4(lights * vec3(1.0, 0.4, 0.09) * night * 2.0, alpha); }`,
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      toneMapped: false
+    })
+  );
   nightSurface.name = "open-data-night-lights";
   earthGroup.add(nightSurface);
-  loadTexture(textureSources.night, (texture) => { nightSurface.material.map = texture; nightSurface.material.needsUpdate = true; }, fallbackTextureSources.night);
+  loadTexture(textureSources.night, (texture) => { nightSurface.material.uniforms.map.value = texture; nightSurface.material.needsUpdate = true; }, fallbackTextureSources.night);
 
   cloudSurface = new THREE.Mesh(new THREE.SphereGeometry(EARTH_SCENE_RADIUS * 1.016, 96, 64), new THREE.MeshPhongMaterial({ color: "#ffffff", transparent: true, opacity: 0.24, depthWrite: false }));
   cloudSurface.name = "open-data-cloud-layer";
@@ -186,14 +196,14 @@ function updateSpaceLayer() {
   earthGroup.position.copy(earthPosition);
   sunMesh.position.set(0, 0, 0);
   sunLight.position.set(0, 0, 0);
-  sunLight.target.position.copy(earthPosition);
+  if (nightSurface) nightSurface.material.uniforms.sunDirection.value.copy(earthPosition).multiplyScalar(-1).normalize();
   for (const planet of planets) {
     planet.position.copy(toSceneVector(HelioVector(planet.userData.body, simulationDate)));
     planet.scale.setScalar(1);
   }
   const moonVector = GeoVector(Body.Moon, simulationDate, true);
   moonMesh.position.copy(earthPosition).add(toSceneVector(moonVector));
-  earthGroup.rotation.y = simulationDate.getTime() / 86400000 * Math.PI * 2 / 0.99726968;
+  earthGroup.rotation.y = SiderealTime(simulationDate) * Math.PI * 2 / 24;
   if (cloudSurface) cloudSurface.rotation.y = earthGroup.rotation.y * 1.015;
 }
 
@@ -217,7 +227,8 @@ function setView(mode) {
     camera.position.set(0, 0, 8500);
   } else {
     controls.target.copy(earthGroup.position);
-    camera.position.copy(earthGroup.position).add(new THREE.Vector3(0, 0, EARTH_SCENE_RADIUS * 3.4));
+    const sunDirection = earthGroup.position.clone().multiplyScalar(-1).normalize();
+    camera.position.copy(earthGroup.position).add(sunDirection.multiplyScalar(EARTH_SCENE_RADIUS * 3.4));
   }
   simulation.setCameraDistance(cameraDistanceKm());
   setActive(viewButtons, viewButtons.find((button) => button.dataset.view === viewMode));
