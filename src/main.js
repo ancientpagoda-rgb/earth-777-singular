@@ -1,35 +1,49 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { EARTH_RADIUS_KM, WorldSimulation } from "./simulation.js";
+import { Body } from "astronomy-engine";
+import { EARTH_RADIUS_KM, OPEN_DATA_LAYERS, WorldSimulation } from "./simulation.js";
 import "./style.css";
+
 const simulation = new WorldSimulation();
 const canvasWrap = document.querySelector("#canvas-wrap");
-const yearReadout = document.querySelector("#year");
-const detailReadout = document.querySelector("#detail");
 const scene = new THREE.Scene();
-scene.background = new THREE.Color("#06101c");
-const camera = new THREE.PerspectiveCamera(42, 1, 0.01, 500);
-camera.position.set(0, 0, 38);
+const camera = new THREE.PerspectiveCamera(42, 1, 0.01, 900);
+camera.position.set(0, 0, 34);
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 canvasWrap.appendChild(renderer.domElement);
-const world = new THREE.Group();
-scene.add(world);
-scene.add(new THREE.HemisphereLight("#d8edff", "#102338", 2.1));
-const sun = new THREE.DirectionalLight("#fff4d6", 3.4);
-sun.position.set(7, 5, 10);
-scene.add(sun);
+
+const earthGroup = new THREE.Group();
+const spaceGroup = new THREE.Group();
+scene.add(earthGroup, spaceGroup);
+const ambient = new THREE.HemisphereLight("#9fc9ef", "#02040b", 0.46);
+scene.add(ambient);
+const sunLight = new THREE.DirectionalLight("#fff4d6", 2.8);
+scene.add(sunLight);
+
+const textureLoader = new THREE.TextureLoader();
+textureLoader.setCrossOrigin("anonymous");
+const textureSources = {
+  day: "https://unpkg.com/three-globe/example/img/earth-blue-marble.jpg",
+  night: "https://unpkg.com/three-globe/example/img/earth-night.jpg",
+  clouds: "https://unpkg.com/three-globe/example/img/earth-clouds.png",
+  topography: "https://unpkg.com/three-globe/example/img/earth-topology.png"
+};
+const loadTexture = (url, onLoad) => textureLoader.load(url, (texture) => { texture.colorSpace = THREE.SRGBColorSpace; onLoad(texture); }, undefined, () => {});
+
 let surface;
+let nightSurface;
+let cloudSurface;
+let topologySampler;
 let lastTerrainYear = Number.NaN;
 const scratchPoint = new THREE.Vector3();
 const scratchNormal = new THREE.Vector3();
-const color = new THREE.Color();
+
 function updateWorldSurface() {
   if (!surface) return;
   const geometry = surface.geometry;
   const position = geometry.attributes.position;
-  const colors = geometry.attributes.color;
   const base = surface.userData.basePositions;
   for (let i = 0; i < position.count; i += 1) {
     const offset = i * 3;
@@ -37,48 +51,183 @@ function updateWorldSurface() {
     scratchNormal.copy(scratchPoint).normalize();
     const latitude = Math.asin(scratchNormal.y) * 180 / Math.PI;
     const longitude = Math.atan2(scratchNormal.z, scratchNormal.x) * 180 / Math.PI;
-    const height = simulation.terrainHeightMeters(latitude, longitude);
+    const height = topologySampler ? topologySampler(latitude, longitude) : simulation.terrainHeightMeters(latitude, longitude);
     position.setXYZ(i, base[offset] + scratchNormal.x * height / 4200, base[offset + 1] + scratchNormal.y * height / 4200, base[offset + 2] + scratchNormal.z * height / 4200);
-    const normalized = THREE.MathUtils.clamp((height + 2600) / 5200, 0, 1);
-    color.setHSL(0.55 - normalized * 0.43, 0.64, 0.22 + normalized * 0.28);
-    colors.setXYZ(i, color.r, color.g, color.b);
   }
   position.needsUpdate = true;
-  colors.needsUpdate = true;
   geometry.computeVertexNormals();
   lastTerrainYear = simulation.year;
 }
-function buildWorldSurface() {
+
+function buildEarth() {
   const geometry = new THREE.SphereGeometry(10, 128, 80);
-  geometry.setAttribute("color", new THREE.Float32BufferAttribute(new Float32Array(geometry.attributes.position.count * 3), 3));
-  surface = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, metalness: 0.02 }));
-  surface.name = "singular-world-surface";
+  surface = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: "#2b6281", roughness: 0.9, metalness: 0.02 }));
+  surface.name = "open-data-earth-surface";
   surface.userData.basePositions = geometry.attributes.position.array.slice();
-  world.add(surface);
-  const atmosphere = new THREE.Mesh(new THREE.SphereGeometry(10.28, 64, 40), new THREE.MeshBasicMaterial({ color: "#5ab6ff", transparent: true, opacity: 0.075, side: THREE.BackSide }));
-  atmosphere.name = "shared-world-atmosphere";
-  world.add(atmosphere);
+  earthGroup.add(surface);
+  loadTexture(textureSources.day, (texture) => { surface.material.map = texture; surface.material.color.set("#ffffff"); surface.material.needsUpdate = true; });
+
+  nightSurface = new THREE.Mesh(new THREE.SphereGeometry(10.015, 128, 80), new THREE.MeshBasicMaterial({ color: "#ffdca1", transparent: true, opacity: 0.72, blending: THREE.AdditiveBlending }));
+  nightSurface.name = "open-data-night-lights";
+  earthGroup.add(nightSurface);
+  loadTexture(textureSources.night, (texture) => { nightSurface.material.map = texture; nightSurface.material.needsUpdate = true; });
+
+  cloudSurface = new THREE.Mesh(new THREE.SphereGeometry(10.12, 96, 64), new THREE.MeshPhongMaterial({ color: "#ffffff", transparent: true, opacity: 0.24, depthWrite: false }));
+  cloudSurface.name = "open-data-cloud-layer";
+  earthGroup.add(cloudSurface);
+  loadTexture(textureSources.clouds, (texture) => { cloudSurface.material.map = texture; cloudSurface.material.alphaMap = texture; cloudSurface.material.needsUpdate = true; });
+  loadTexture(textureSources.topography, (texture) => {
+    const source = texture.image;
+    const sampleCanvas = document.createElement("canvas");
+    sampleCanvas.width = source.naturalWidth || source.width;
+    sampleCanvas.height = source.naturalHeight || source.height;
+    const context = sampleCanvas.getContext("2d", { willReadFrequently: true });
+    context.drawImage(source, 0, 0);
+    const pixels = context.getImageData(0, 0, sampleCanvas.width, sampleCanvas.height).data;
+    topologySampler = (latitude, longitude) => {
+      const x = Math.min(sampleCanvas.width - 1, Math.max(0, Math.floor((longitude + 180) / 360 * sampleCanvas.width)));
+      const y = Math.min(sampleCanvas.height - 1, Math.max(0, Math.floor((90 - latitude) / 180 * sampleCanvas.height)));
+      const index = (y * sampleCanvas.width + x) * 4;
+      const luminance = (pixels[index] * 0.2126 + pixels[index + 1] * 0.7152 + pixels[index + 2] * 0.0722) / 255;
+      return Math.round((luminance - 0.5) * 6200);
+    };
+    updateWorldSurface();
+  });
+
+  const atmosphere = new THREE.Mesh(new THREE.SphereGeometry(10.36, 64, 40), new THREE.MeshBasicMaterial({ color: "#58b8ff", transparent: true, opacity: 0.095, side: THREE.BackSide, depthWrite: false }));
+  atmosphere.name = "open-data-atmosphere-shell";
+  earthGroup.add(atmosphere);
   updateWorldSurface();
 }
-buildWorldSurface();
+
+function buildStarCatalogFallback() {
+  const positions = new Float32Array(4800 * 3);
+  let state = 0x777777;
+  for (let i = 0; i < 4800; i += 1) {
+    state = (state * 1664525 + 1013904223) >>> 0;
+    const u = state / 4294967296;
+    state = (state * 1664525 + 1013904223) >>> 0;
+    const v = state / 4294967296;
+    const y = 2 * u - 1;
+    const radius = Math.sqrt(1 - y * y);
+    const angle = v * Math.PI * 2;
+    positions[i * 3] = radius * Math.cos(angle) * 430;
+    positions[i * 3 + 1] = y * 430;
+    positions[i * 3 + 2] = radius * Math.sin(angle) * 430;
+  }
+  return positions;
+}
+
+function addStars(positions) {
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+  const stars = new THREE.Points(geometry, new THREE.PointsMaterial({ color: "#d9edff", size: 1.05, sizeAttenuation: false, transparent: true, opacity: 0.8 }));
+  stars.name = "open-data-star-catalog";
+  spaceGroup.add(stars);
+}
+
+function loadOpenStarCatalog() {
+  fetch("https://raw.githubusercontent.com/ofrohn/d3-celestial/master/data/stars.6.json")
+    .then((response) => response.ok ? response.json() : Promise.reject(new Error("star catalog unavailable")))
+    .then((data) => {
+      const features = Array.isArray(data.features) ? data.features : [];
+      const positions = new Float32Array(Math.min(features.length, 12000) * 3);
+      features.slice(0, 12000).forEach((feature, index) => {
+        const [rightAscension, declination] = feature.geometry.coordinates;
+        const ra = rightAscension * Math.PI / 180;
+        const dec = declination * Math.PI / 180;
+        const radius = Math.cos(dec);
+        positions[index * 3] = radius * Math.cos(ra) * 430;
+        positions[index * 3 + 1] = Math.sin(dec) * 430;
+        positions[index * 3 + 2] = radius * Math.sin(ra) * 430;
+      });
+      addStars(positions);
+    })
+    .catch(() => addStars(buildStarCatalogFallback()));
+}
+
+const planetSpecs = [
+  [Body.Mercury, 0.38, "#a99683"], [Body.Venus, 0.95, "#d9b37e"], [Body.Mars, 0.53, "#c35c45"],
+  [Body.Jupiter, 11.2, "#d1b18b"], [Body.Saturn, 9.45, "#d8c28f"], [Body.Uranus, 4.0, "#91c9d6"], [Body.Neptune, 3.88, "#5c85db"]
+];
+const planets = planetSpecs.map(([body, radius, tint]) => {
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), new THREE.MeshStandardMaterial({ color: tint, roughness: 0.76, emissive: tint, emissiveIntensity: 0.035 }));
+  mesh.name = "open-data-" + body.toLowerCase();
+  mesh.userData = { body, radius };
+  spaceGroup.add(mesh);
+  return mesh;
+});
+const sunMesh = new THREE.Mesh(new THREE.SphereGeometry(3.4, 32, 20), new THREE.MeshBasicMaterial({ color: "#ffd27a" }));
+sunMesh.name = "open-data-sun";
+spaceGroup.add(sunMesh);
+const moonMesh = new THREE.Mesh(new THREE.SphereGeometry(0.75, 24, 16), new THREE.MeshStandardMaterial({ color: "#aeb6c1", roughness: 0.96 }));
+moonMesh.name = "open-data-moon";
+spaceGroup.add(moonMesh);
+
+function addOrbitRing(radius) {
+  const points = [];
+  for (let i = 0; i <= 128; i += 1) { const angle = i / 128 * Math.PI * 2; points.push(new THREE.Vector3(Math.cos(angle) * radius, 0, Math.sin(angle) * radius)); }
+  const ring = new THREE.Line(new THREE.BufferGeometry().setFromPoints(points), new THREE.LineBasicMaterial({ color: "#83a5c2", transparent: true, opacity: 0.12 }));
+  ring.name = "open-data-orbital-reference";
+  spaceGroup.add(ring);
+}
+for (const radius of [25, 34, 45, 58, 72, 88]) addOrbitRing(radius);
+
+function updateSpaceLayer() {
+  const sunVector = simulation.ephemeris(Body.Sun);
+  const sunDirection = new THREE.Vector3(sunVector.x, sunVector.y, sunVector.z).normalize();
+  sunMesh.position.copy(sunDirection).multiplyScalar(30);
+  sunLight.position.copy(sunDirection).multiplyScalar(180);
+  for (const planet of planets) {
+    const vector = simulation.ephemeris(planet.userData.body);
+    const distance = Math.sqrt(vector.x ** 2 + vector.y ** 2 + vector.z ** 2);
+    const position = new THREE.Vector3(vector.x, vector.y, vector.z).normalize().multiplyScalar(18 + Math.log10(distance + 0.18) * 38);
+    planet.position.copy(position);
+    const scale = Math.max(0.22, Math.log10(planet.userData.radius + 1) * 0.45);
+    planet.scale.setScalar(scale);
+  }
+  const moonVector = simulation.ephemeris(Body.Moon);
+  moonMesh.position.set(moonVector.x, moonVector.z, moonVector.y).normalize().multiplyScalar(15.2);
+  earthGroup.rotation.y = (simulation.simulationDate().getTime() / 86400000) * Math.PI * 2 / 0.99726968;
+  if (cloudSurface) cloudSurface.rotation.y = earthGroup.rotation.y * 1.015;
+}
+
+buildEarth();
+loadOpenStarCatalog();
+
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.dampingFactor = 0.08;
-controls.minDistance = 11.2;
-controls.maxDistance = 315;
+controls.minDistance = 10.9;
+controls.maxDistance = 460;
 controls.target.set(0, 0, 0);
 controls.addEventListener("change", () => simulation.setCameraDistance((camera.position.length() - 10) * EARTH_RADIUS_KM / 10));
 simulation.setCameraDistance((camera.position.length() - 10) * EARTH_RADIUS_KM / 10);
+
 function resize() { const rect = canvasWrap.getBoundingClientRect(); camera.aspect = rect.width / Math.max(rect.height, 1); camera.updateProjectionMatrix(); renderer.setSize(rect.width, rect.height, false); }
 window.addEventListener("resize", resize);
 resize();
+
 const speedButtons = [...document.querySelectorAll("[data-speed]")];
 const directionButtons = [...document.querySelectorAll("[data-direction]")];
 function setActive(buttons, active) { buttons.forEach((candidate) => candidate.classList.toggle("active", candidate === active)); }
-for (const button of speedButtons) button.addEventListener("click", () => { simulation.setSpeed(button.dataset.speed); setActive(speedButtons, button); if (Number(button.dataset.speed) === 0) setActive(directionButtons, null); });
+for (const button of speedButtons) button.addEventListener("click", () => { simulation.setSpeed(button.dataset.speed); setActive(speedButtons, button); });
 for (const button of directionButtons) button.addEventListener("click", () => { simulation.setDirection(button.dataset.direction); simulation.setSpeed(1); setActive(directionButtons, button); setActive(speedButtons, speedButtons.find((candidate) => candidate.dataset.speed === "1")); });
-document.querySelector("[data-present]").addEventListener("click", () => { simulation.setPresent(); setActive(directionButtons, document.querySelector("[data-present]")); setActive(speedButtons, speedButtons.find((candidate) => candidate.dataset.speed === "0")); updateWorldSurface(); });
+document.querySelector("[data-present]").addEventListener("click", () => { simulation.setPresent(); setActive(directionButtons, document.querySelector("[data-present]")); setActive(speedButtons, speedButtons.find((candidate) => candidate.dataset.speed === "1")); updateWorldSurface(); updateSpaceLayer(); });
+
 let previous = performance.now();
-function frame(now) { const deltaSeconds = Math.min((now - previous) / 1000, 0.1); previous = now; simulation.advance(deltaSeconds); controls.update(); const snapshot = simulation.snapshot(); if (Math.abs(snapshot.year - lastTerrainYear) >= 0.5) updateWorldSurface(); yearReadout.textContent = snapshot.timeLabel; detailReadout.textContent = simulation.detailBand().label; renderer.render(scene, camera); requestAnimationFrame(frame); }
+let lastSpaceUpdate = 0;
+function frame(now) {
+  const deltaSeconds = Math.min((now - previous) / 1000, 0.1);
+  previous = now;
+  simulation.advance(deltaSeconds);
+  controls.update();
+  if (Math.abs(simulation.year - lastTerrainYear) >= 0.5) updateWorldSurface();
+  if (now - lastSpaceUpdate > 1000) { updateSpaceLayer(); lastSpaceUpdate = now; }
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+updateSpaceLayer();
 requestAnimationFrame(frame);
-export { scene, camera, simulation };
+
+export { scene, camera, simulation, OPEN_DATA_LAYERS };

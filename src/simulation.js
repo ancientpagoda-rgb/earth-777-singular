@@ -1,4 +1,40 @@
+import * as Astronomy from "astronomy-engine";
+
 export const EARTH_RADIUS_KM = 6371;
+export const ACTUAL_TIME_SCALE = 1;
+export const OPEN_DATA_LAYERS = Object.freeze({
+  orbitalEphemeris: {
+    name: "Astronomy Engine",
+    url: "https://github.com/cosinekitty/astronomy",
+    license: "MIT"
+  },
+  earthDay: {
+    name: "NASA Visible Earth Blue Marble",
+    url: "https://visibleearth.nasa.gov/images/57730/blue-marble-next-generation",
+    license: "NASA public domain"
+  },
+  earthNight: {
+    name: "NASA Black Marble",
+    url: "https://earthobservatory.nasa.gov/features/NightLights",
+    license: "NASA public domain"
+  },
+  cloudLayer: {
+    name: "NASA Earth Observatory cloud imagery",
+    url: "https://earthobservatory.nasa.gov/global-maps",
+    license: "NASA public domain"
+  },
+  terrain: {
+    name: "ETOPO global relief model",
+    url: "https://www.ncei.noaa.gov/products/etopo-global-relief-model",
+    license: "NOAA public domain"
+  },
+  starCatalog: {
+    name: "D3 Celestial / OpenNGC star data",
+    url: "https://github.com/ofrohn/d3-celestial",
+    license: "BSD-3-Clause"
+  }
+});
+
 const DETAIL_BANDS = Object.freeze([
   { id: "orbital", label: "ORBITAL DETAIL", maxDistanceKm: 2_000_000 },
   { id: "regional", label: "REGIONAL DETAIL", maxDistanceKm: 250_000 },
@@ -7,22 +43,25 @@ const DETAIL_BANDS = Object.freeze([
 ]);
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const wrapLongitude = (longitude) => ((longitude + 180) % 360 + 360) % 360 - 180;
+const DAYS_PER_YEAR = 365.2425;
+
 export class WorldSimulation {
   constructor({ year = 0, seed = 777 } = {}) {
     this.year = year;
     this.seed = seed;
-    this.speed = 0;
+    this.speed = ACTUAL_TIME_SCALE;
     this.direction = 1;
     this.cameraDistanceKm = 2_000_000;
     this.focus = { latitude: 0, longitude: 0 };
     this.elapsedSeconds = 0;
   }
-  setSpeed(speed) { this.speed = clamp(Number(speed) || 0, 0, 100); }
+  setSpeed(speed) { this.speed = clamp(Number(speed) || 0, 0, 100); return this.speed; }
   setDirection(direction) { this.direction = Number(direction) < 0 ? -1 : 1; return this.direction; }
-  setPresent() { this.year = 0; this.speed = 0; this.direction = 1; return this.snapshot(); }
+  setPresent() { this.year = 0; this.speed = ACTUAL_TIME_SCALE; this.direction = 1; return this.snapshot(); }
   setCameraDistance(distanceKm) { this.cameraDistanceKm = clamp(Number(distanceKm) || EARTH_RADIUS_KM, EARTH_RADIUS_KM, 2_000_000); return this.detailBand(); }
   setFocus(latitude, longitude) { this.focus = { latitude: clamp(Number(latitude) || 0, -90, 90), longitude: wrapLongitude(Number(longitude) || 0) }; return { ...this.focus }; }
-  advance(realSeconds) { const seconds = Math.max(0, Number(realSeconds) || 0); this.elapsedSeconds += seconds; this.year += seconds * this.speed * 10 * this.direction; return this.snapshot(); }
+  advance(realSeconds) { const seconds = Math.max(0, Number(realSeconds) || 0); this.elapsedSeconds += seconds; this.year += seconds * this.speed * this.direction; return this.snapshot(); }
+  simulationDate(now = new Date()) { const date = new Date(now); date.setUTCDate(date.getUTCDate() + this.year * DAYS_PER_YEAR); return date; }
   timeLabel() { const amount = Math.round(Math.abs(this.year)); if (amount === 0) return "PRESENT DAY"; return amount.toLocaleString() + (this.year < 0 ? " years BP" : " years ahead"); }
   detailBand() {
     if (this.cameraDistanceKm > 250_000) return DETAIL_BANDS[0];
@@ -31,6 +70,8 @@ export class WorldSimulation {
     return DETAIL_BANDS[3];
   }
   terrainHeightMeters(latitude, longitude) { const lat = latitude * Math.PI / 180; const lon = longitude * Math.PI / 180; const phase = this.year / 100_000 + this.seed * 0.013; return Math.round(1800 * Math.sin(lat * 3.1 + phase * 0.17) * Math.cos(lon * 2.2 - phase * 0.11) + 700 * Math.sin(lon * 5.7 + lat * 1.4) + 180 * Math.cos(lat * 9 - lon * 3 + phase)); }
+  ephemeris(body, now = new Date()) { return Astronomy.GeoVector(body, this.simulationDate(now), true); }
   snapshot() { return { year: this.year, speed: this.speed, direction: this.direction, elapsedSeconds: this.elapsedSeconds, cameraDistanceKm: this.cameraDistanceKm, detail: this.detailBand().id, focus: { ...this.focus }, timeLabel: this.timeLabel() }; }
 }
-export { DETAIL_BANDS, wrapLongitude };
+
+export { DETAIL_BANDS, wrapLongitude, DAYS_PER_YEAR };

@@ -1,3 +1,24 @@
 <!doctype html>
-<html lang="en"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>Earth 777 — Singular World</title></head>
-<body><main id="app"><section class="hud" aria-label="World simulation controls"><div><p class="eyebrow">EARTH 777</p><h1>One living world</h1><p class="subhead">Start at the present. Move backward into the past or forward into the future.</p></div><div class="readout"><span id="year">PRESENT DAY</span><span id="detail">ORBITAL DETAIL</span></div><div class="timeline"><button data-direction="-1">← Past</button><button data-present class="active">Present</button><button data-direction="1">Future →</button></div><div class="controls"><button data-speed="0" class="active">Pause</button><button data-speed="1">1×</button><button data-speed="100">100×</button></div></section><div id="canvas-wrap"></div><p class="hint">Drag to orbit · Scroll to move continuously through the world · Choose Past or Future to run time</p></main><script type="module" src="/src/main.js"></script></body></html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#01040a" />
+    <title>Earth 777</title>
+  </head>
+  <body>
+    <main id="app">
+      <div id="canvas-wrap">
+        <div id="controls" aria-label="Simulation controls">
+          <button data-direction="-1" aria-label="Past"></button>
+          <button data-present aria-label="Present" class="active"></button>
+          <button data-direction="1" aria-label="Future"></button>
+          <button data-speed="0" aria-label="Pause"></button>
+          <button data-speed="1" aria-label="Actual speed" class="active"></button>
+          <button data-speed="100" aria-label="Fast speed"></button>
+        </div>
+      </div>
+    </main>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
