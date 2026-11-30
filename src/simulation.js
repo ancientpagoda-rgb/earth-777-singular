@@ -32,6 +32,11 @@ export const OPEN_DATA_LAYERS = Object.freeze({
     url: "https://www.ncei.noaa.gov/products/etopo-global-relief-model",
     license: "NOAA public domain"
   },
+  rivers: {
+    name: "Natural Earth river and lake centerlines",
+    url: "https://github.com/nvkelso/natural-earth-vector",
+    license: "Public domain"
+  },
   starCatalog: {
     name: "D3 Celestial / OpenNGC star data",
     url: "https://github.com/ofrohn/d3-celestial",

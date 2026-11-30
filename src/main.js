@@ -33,21 +33,22 @@ textureLoader.setCrossOrigin("anonymous");
 const imageryDate = new Date().toISOString().slice(0, 10);
 const gibsMap = (layers, format = "image/jpeg", transparent = "false") => "https://gibs.earthdata.nasa.gov/wms/epsg4326/best/wms.cgi?SERVICE=WMS&REQUEST=GetMap&layers=" + layers + "&styles=&format=" + format + "&transparent=" + transparent + "&version=1.1.1&height=1024&width=2048&srs=EPSG:4326&bbox=-180,-90,180,90&time=" + imageryDate;
 const textureSources = {
-  day: gibsMap("MODIS_Terra_CorrectedReflectance_TrueColor"),
-  night: gibsMap("VIIRS_CityLights_2012"),
-  clouds: gibsMap("MODIS_Terra_Cloud_Fraction_Day", "image/png", "true"),
+  day: "https://unpkg.com/three-globe/example/img/earth-blue-marble.jpg",
+  night: "https://unpkg.com/three-globe/example/img/earth-night.jpg",
+  clouds: "https://unpkg.com/three-globe/example/img/earth-clouds.png",
   topography: "https://unpkg.com/three-globe/example/img/earth-topology.png"
 };
 const fallbackTextureSources = {
-  day: "https://unpkg.com/three-globe/example/img/earth-blue-marble.jpg",
-  night: "https://unpkg.com/three-globe/example/img/earth-night.jpg",
-  clouds: "https://unpkg.com/three-globe/example/img/earth-clouds.png"
+  day: gibsMap("MODIS_Terra_CorrectedReflectance_TrueColor"),
+  night: gibsMap("VIIRS_CityLights_2012"),
+  clouds: gibsMap("MODIS_Terra_Cloud_Fraction_Day", "image/png", "true")
 };
 const loadTexture = (url, onLoad, fallbackUrl) => textureLoader.load(url, (texture) => { texture.colorSpace = THREE.SRGBColorSpace; onLoad(texture); }, undefined, () => { if (fallbackUrl) loadTexture(fallbackUrl, onLoad); });
 
 let surface;
 let nightSurface;
 let cloudSurface;
+let riverLayer;
 let topologySampler;
 let lastTerrainYear = Number.NaN;
 const scratchPoint = new THREE.Vector3();
@@ -123,6 +124,43 @@ function buildEarth() {
   atmosphere.name = "open-data-atmosphere-shell";
   earthGroup.add(atmosphere);
   updateWorldSurface();
+}
+
+function geographicPoint(latitude, longitude, radius, target = new THREE.Vector3()) {
+  const lat = latitude * Math.PI / 180;
+  const lon = longitude * Math.PI / 180;
+  const cosLatitude = Math.cos(lat);
+  return target.set(cosLatitude * Math.cos(lon) * radius, Math.sin(lat) * radius, cosLatitude * Math.sin(lon) * radius);
+}
+
+function addRiverCoordinates(coordinates, positions, radius) {
+  for (let index = 1; index < coordinates.length; index += 1) {
+    const start = geographicPoint(coordinates[index - 1][1], coordinates[index - 1][0], radius);
+    const end = geographicPoint(coordinates[index][1], coordinates[index][0], radius);
+    positions.push(start.x, start.y, start.z, end.x, end.y, end.z);
+  }
+}
+
+function loadRiverLayer() {
+  fetch("https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_10m_rivers_lake_centerlines.geojson")
+    .then((response) => response.ok ? response.json() : Promise.reject(new Error("river data unavailable")))
+    .then((data) => {
+      const positions = [];
+      const radius = EARTH_SCENE_RADIUS * 1.006;
+      for (const feature of data.features || []) {
+        const geometry = feature.geometry;
+        if (!geometry) continue;
+        if (geometry.type === "LineString") addRiverCoordinates(geometry.coordinates, positions, radius);
+        if (geometry.type === "MultiLineString") for (const line of geometry.coordinates) addRiverCoordinates(line, positions, radius);
+      }
+      if (!positions.length) return;
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+      riverLayer = new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({ color: "#42b9e8", transparent: true, opacity: 0.72, depthWrite: false, toneMapped: false }));
+      riverLayer.name = "open-data-river-network";
+      earthGroup.add(riverLayer);
+    })
+    .catch(() => {});
 }
 
 function buildStarCatalogFallback() {
@@ -208,6 +246,7 @@ function updateSpaceLayer() {
 }
 
 buildEarth();
+loadRiverLayer();
 loadOpenStarCatalog();
 
 const controls = new OrbitControls(camera, renderer.domElement);
