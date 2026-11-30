@@ -43,6 +43,6 @@ test("detail bands, source registry, and terrain sampling are deterministic", ()
   assert.equal(a.simulationDate(new Date("2026-01-01T00:00:00Z")).getUTCFullYear(), 2026);
   assert.ok(Math.abs(a.simulationDate(new Date("2026-01-01T00:00:00Z"),).getTime() - new Date("2026-01-01T00:00:00Z").getTime()) < DAYS_PER_YEAR * 86400000);
   assert.ok(Object.values(OPEN_DATA_LAYERS).every(({ url, license }) => url.startsWith("https://") && license));
-  assert.ok(OPEN_DATA_LAYERS.terrain && OPEN_DATA_LAYERS.cloudLayer && OPEN_DATA_LAYERS.rivers);
+  assert.ok(OPEN_DATA_LAYERS.terrain && OPEN_DATA_LAYERS.cloudLayer && OPEN_DATA_LAYERS.rivers && OPEN_DATA_LAYERS.milkyWay);
   assert.ok(a.ephemeris(Body.Mars).x !== undefined);
 });

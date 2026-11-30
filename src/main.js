@@ -192,6 +192,53 @@ function addStars(positions) {
   spaceGroup.add(stars);
 }
 
+function addMilkyWay() {
+  const count = 28000;
+  const positions = new Float32Array(count * 3);
+  const colors = new Float32Array(count * 3);
+  const sizes = new Float32Array(count);
+  const alphas = new Float32Array(count);
+  let state = 0x777777;
+  const random = () => {
+    state = (state * 1664525 + 1013904223) >>> 0;
+    return state / 4294967296;
+  };
+  for (let index = 0; index < count; index += 1) {
+    const longitude = random() * Math.PI * 2;
+    const latitude = (random() - 0.5) * (0.12 + random() * 0.22);
+    const radius = 6400 + random() * 3300;
+    const cosLatitude = Math.cos(latitude);
+    const offset = index * 3;
+    positions[offset] = cosLatitude * Math.cos(longitude) * radius;
+    positions[offset + 1] = Math.sin(latitude) * radius;
+    positions[offset + 2] = cosLatitude * Math.sin(longitude) * radius;
+    const galacticCore = Math.pow(Math.max(0, Math.cos(longitude)), 8);
+    const warm = random() * 0.22 + galacticCore * 0.16;
+    colors[offset] = 0.45 + warm;
+    colors[offset + 1] = 0.56 + warm * 0.65;
+    colors[offset + 2] = 0.78 + warm * 0.35;
+    sizes[index] = 1.2 + random() * 3.4 + galacticCore * 2.4;
+    alphas[index] = 0.035 + random() * 0.16 + galacticCore * 0.08;
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+  geometry.setAttribute("aColor", new THREE.BufferAttribute(colors, 3));
+  geometry.setAttribute("aSize", new THREE.BufferAttribute(sizes, 1));
+  geometry.setAttribute("aAlpha", new THREE.BufferAttribute(alphas, 1));
+  const galaxy = new THREE.Points(geometry, new THREE.ShaderMaterial({
+    vertexShader: "attribute vec3 aColor; attribute float aSize; attribute float aAlpha; varying vec3 vColor; varying float vAlpha; void main() { vColor = aColor; vAlpha = aAlpha; vec4 mvPosition = modelViewMatrix * vec4(position, 1.0); gl_PointSize = aSize; gl_Position = projectionMatrix * mvPosition; }",
+    fragmentShader: "varying vec3 vColor; varying float vAlpha; void main() { float distanceFromCenter = distance(gl_PointCoord, vec2(0.5)); if (distanceFromCenter > 0.5) discard; float glow = 1.0 - smoothstep(0.0, 0.5, distanceFromCenter); gl_FragColor = vec4(vColor, vAlpha * glow); }",
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    depthTest: true,
+    toneMapped: false
+  }));
+  galaxy.name = "open-data-milky-way";
+  galaxy.rotation.set(0.44, -0.82, 0.18);
+  spaceGroup.add(galaxy);
+}
+
 function loadOpenStarCatalog() {
   fetch("https://raw.githubusercontent.com/ofrohn/d3-celestial/master/data/stars.6.json")
     .then((response) => response.ok ? response.json() : Promise.reject(new Error("star catalog unavailable")))
@@ -250,6 +297,7 @@ function updateSpaceLayer() {
 
 buildEarth();
 loadRiverLayer();
+addMilkyWay();
 loadOpenStarCatalog();
 
 const controls = new OrbitControls(camera, renderer.domElement);

@@ -41,6 +41,11 @@ export const OPEN_DATA_LAYERS = Object.freeze({
     name: "D3 Celestial / OpenNGC star data",
     url: "https://github.com/ofrohn/d3-celestial",
     license: "BSD-3-Clause"
+  },
+  milkyWay: {
+    name: "NASA Milky Way galactic reference",
+    url: "https://science.nasa.gov/universe/galaxies/milky-way/",
+    license: "NASA public information"
   }
 });
 
