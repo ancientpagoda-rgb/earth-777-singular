@@ -37,6 +37,11 @@ export const OPEN_DATA_LAYERS = Object.freeze({
     url: "https://github.com/nvkelso/natural-earth-vector",
     license: "Public domain"
   },
+  biomes: {
+    name: "NASA GIBS Anthropogenic Biomes of the World 2001-2006",
+    url: "https://gibs.earthdata.nasa.gov/",
+    license: "NASA public domain"
+  },
   starCatalog: {
     name: "D3 Celestial / OpenNGC star data",
     url: "https://github.com/ofrohn/d3-celestial",

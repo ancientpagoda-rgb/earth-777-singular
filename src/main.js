@@ -31,7 +31,7 @@ scene.add(sunLight);
 const textureLoader = new THREE.TextureLoader();
 textureLoader.setCrossOrigin("anonymous");
 const imageryDate = new Date().toISOString().slice(0, 10);
-const gibsMap = (layers, format = "image/jpeg", transparent = "false") => "https://gibs.earthdata.nasa.gov/wms/epsg4326/best/wms.cgi?SERVICE=WMS&REQUEST=GetMap&layers=" + layers + "&styles=&format=" + format + "&transparent=" + transparent + "&version=1.1.1&height=1024&width=2048&srs=EPSG:4326&bbox=-180,-90,180,90&time=" + imageryDate;
+const gibsMap = (layers, format = "image/jpeg", transparent = "false", time = imageryDate) => "https://gibs.earthdata.nasa.gov/wms/epsg4326/best/wms.cgi?SERVICE=WMS&REQUEST=GetMap&layers=" + layers + "&styles=&format=" + format + "&transparent=" + transparent + "&version=1.1.1&height=1024&width=2048&srs=EPSG:4326&bbox=-180,-90,180,90&time=" + time;
 const textureSources = {
   day: "https://unpkg.com/three-globe/example/img/earth-blue-marble.jpg",
   night: "https://unpkg.com/three-globe/example/img/earth-night.jpg",
@@ -43,14 +43,17 @@ const fallbackTextureSources = {
   night: gibsMap("VIIRS_CityLights_2012"),
   clouds: gibsMap("MODIS_Terra_Cloud_Fraction_Day", "image/png", "true")
 };
+const biomeTextureSource = gibsMap("Anthropogenic_Biomes_of_the_World_2001-2006", "image/png", "true", "2005-01-01");
 const loadTexture = (url, onLoad, fallbackUrl) => textureLoader.load(url, (texture) => { texture.colorSpace = THREE.SRGBColorSpace; onLoad(texture); }, undefined, () => { if (fallbackUrl) loadTexture(fallbackUrl, onLoad); });
 
 let surface;
 let nightSurface;
 let cloudSurface;
+let biomeSurface;
 let riverLayer;
 let topologySampler;
 let lastTerrainYear = Number.NaN;
+let biomeVisible = true;
 const scratchPoint = new THREE.Vector3();
 const scratchNormal = new THREE.Vector3();
 
@@ -102,6 +105,16 @@ function buildEarth() {
   cloudSurface.name = "open-data-cloud-layer";
   earthGroup.add(cloudSurface);
   loadTexture(textureSources.clouds, (texture) => { cloudSurface.material.map = texture; cloudSurface.material.alphaMap = texture; cloudSurface.material.needsUpdate = true; }, fallbackTextureSources.clouds);
+
+  biomeSurface = new THREE.Mesh(
+    new THREE.SphereGeometry(EARTH_SCENE_RADIUS * 1.008, 96, 64),
+    new THREE.MeshBasicMaterial({ color: "#ffffff", transparent: true, opacity: 0.34, alphaTest: 0.01, depthWrite: false })
+  );
+  biomeSurface.name = "open-data-biome-overlay";
+  biomeSurface.visible = biomeVisible;
+  earthGroup.add(biomeSurface);
+  loadTexture(biomeTextureSource, (texture) => { biomeSurface.material.map = texture; biomeSurface.material.alphaMap = texture; biomeSurface.material.needsUpdate = true; });
+
   loadTexture(textureSources.topography, (texture) => {
     const source = texture.image;
     const sampleCanvas = document.createElement("canvas");
@@ -149,7 +162,7 @@ function loadRiverLayer() {
     .then((response) => response.ok ? response.json() : Promise.reject(new Error("river data unavailable")))
     .then((data) => {
       const positions = [];
-      const radius = EARTH_SCENE_RADIUS * 1.006;
+      const radius = EARTH_SCENE_RADIUS * 1.012;
       for (const feature of data.features || []) {
         const geometry = feature.geometry;
         if (!geometry) continue;
@@ -308,6 +321,7 @@ controls.maxDistance = 10000;
 controls.target.set(0, 0, 0);
 let viewMode = "local";
 const viewButtons = [...document.querySelectorAll("[data-view]")];
+const biomeButton = document.querySelector("[data-biomes]");
 function cameraDistanceKm() { return camera.position.distanceTo(controls.target) / SCENE_UNITS_PER_AU * ASTRONOMICAL_UNIT_KM; }
 function setView(mode) {
   viewMode = mode === "system" ? "system" : "local";
@@ -326,6 +340,14 @@ function setView(mode) {
   simulation.setCameraDistance(cameraDistanceKm());
   setActive(viewButtons, viewButtons.find((button) => button.dataset.view === viewMode));
   controls.update();
+}
+function setBiomeVisible(visible) {
+  biomeVisible = Boolean(visible);
+  if (biomeSurface) biomeSurface.visible = biomeVisible;
+  if (biomeButton) {
+    biomeButton.classList.toggle("active", biomeVisible);
+    biomeButton.setAttribute("aria-pressed", String(biomeVisible));
+  }
 }
 controls.addEventListener("change", () => simulation.setCameraDistance(cameraDistanceKm()));
 
@@ -349,6 +371,7 @@ const speedButtons = [...document.querySelectorAll("[data-speed]")];
 const directionButtons = [...document.querySelectorAll("[data-direction]")];
 function setActive(buttons, active) { buttons.forEach((candidate) => candidate.classList.toggle("active", candidate === active)); }
 for (const button of viewButtons) button.addEventListener("click", () => setView(button.dataset.view));
+biomeButton?.addEventListener("click", () => setBiomeVisible(!biomeVisible));
 for (const button of speedButtons) button.addEventListener("click", () => { simulation.setSpeed(button.dataset.speed); setActive(speedButtons, button); });
 for (const button of directionButtons) button.addEventListener("click", () => { simulation.setDirection(button.dataset.direction); simulation.setSpeed(1); setActive(directionButtons, button); setActive(speedButtons, speedButtons.find((candidate) => candidate.dataset.speed === "1")); });
 document.querySelector("[data-present]").addEventListener("click", () => { simulation.setPresent(); setActive(directionButtons, document.querySelector("[data-present]")); setActive(speedButtons, speedButtons.find((candidate) => candidate.dataset.speed === "1")); updateWorldSurface(); updateSpaceLayer(); });
