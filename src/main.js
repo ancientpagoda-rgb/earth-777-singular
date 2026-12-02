@@ -6,6 +6,7 @@ import "./style.css";
 
 const simulation = new WorldSimulation();
 const canvasWrap = document.querySelector("#canvas-wrap");
+const systemAnnotations = document.querySelector("#system-annotations");
 const yearReadout = document.querySelector("#year");
 const speedReadout = document.querySelector("#speed");
 const scaleReadout = document.querySelector("#scale");
@@ -280,7 +281,7 @@ const planetSpecs = [
 const planets = planetSpecs.map(([body, radius, tint]) => {
   const mesh = new THREE.Mesh(new THREE.SphereGeometry(earthRadiusScale(radius), 24, 16), new THREE.MeshStandardMaterial({ color: tint, roughness: 0.76, emissive: tint, emissiveIntensity: 0.035 }));
   mesh.name = "open-data-" + body.toLowerCase();
-  mesh.userData = { body, radius };
+  mesh.userData = { body, radius, label: body.toUpperCase(), annotationClass: body === Body.Earth ? "earth" : "" };
   spaceGroup.add(mesh);
   return mesh;
 });
@@ -289,7 +290,47 @@ sunMesh.name = "open-data-sun";
 spaceGroup.add(sunMesh);
 const moonMesh = new THREE.Mesh(new THREE.SphereGeometry(earthRadiusScale(1737.4), 24, 16), new THREE.MeshStandardMaterial({ color: "#aeb6c1", roughness: 0.96 }));
 moonMesh.name = "open-data-moon";
+moonMesh.userData = { label: "MOON", annotationClass: "moon" };
 spaceGroup.add(moonMesh);
+
+const annotationObjects = [
+  { object: sunMesh, label: "SUN", className: "sun", color: "#ffd27a", offset: [10, -26] },
+  { object: earthGroup, label: "EARTH", className: "earth", color: "#72c8ff", offset: [10, 14] },
+  ...planets.map((planet) => ({
+    object: planet,
+    label: planet.userData.label,
+    className: planet.userData.annotationClass,
+    color: planet.material.color.getHexString(),
+    offset: { MERCURY: [10, -48], VENUS: [10, -30], MARS: [10, 30] }[planet.userData.label] || [10, -50]
+  })),
+  { object: moonMesh, label: "MOON", className: "moon", color: "#aeb6c1", offset: [10, 34] }
+];
+const annotationElements = annotationObjects.map(({ label, className, color, offset }) => {
+  const element = document.createElement("span");
+  element.className = "system-annotation " + className;
+  element.textContent = label;
+  element.style.setProperty("--annotation-color", color);
+  element.style.setProperty("--annotation-dx", offset[0] + "px");
+  element.style.setProperty("--annotation-dy", offset[1] + "px");
+  systemAnnotations?.appendChild(element);
+  return element;
+});
+
+function updateSystemAnnotations() {
+  const visible = viewMode === "system";
+  systemAnnotations?.classList.toggle("visible", visible);
+  if (!visible) return;
+  annotationObjects.forEach(({ object }, index) => {
+    const element = annotationElements[index];
+    const screenPoint = object.getWorldPosition(new THREE.Vector3()).project(camera);
+    const onScreen = screenPoint.z > -1 && screenPoint.z < 1 && screenPoint.x > -1.05 && screenPoint.x < 1.05 && screenPoint.y > -1.05 && screenPoint.y < 1.05;
+    element.hidden = !onScreen;
+    if (onScreen) {
+      element.style.left = ((screenPoint.x * 0.5 + 0.5) * 100) + "%";
+      element.style.top = ((-screenPoint.y * 0.5 + 0.5) * 100) + "%";
+    }
+  });
+}
 
 let orbitGuides;
 function addOrbitGuides() {
@@ -406,6 +447,7 @@ function frame(now) {
   previous = now;
   simulation.advance(deltaSeconds);
   updateSpaceLayer();
+  updateSystemAnnotations();
   if (viewMode === "local") {
     const offset = camera.position.clone().sub(controls.target);
     controls.target.copy(earthGroup.position);
