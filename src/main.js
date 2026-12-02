@@ -12,8 +12,9 @@ const scaleReadout = document.querySelector("#scale");
 const celestialReadout = document.querySelector("#celestial");
 const scene = new THREE.Scene();
 const EARTH_SCENE_RADIUS = EARTH_RADIUS_KM / ASTRONOMICAL_UNIT_KM * SCENE_UNITS_PER_AU;
+const STAR_CATALOG_RADIUS = 12000;
 const earthRadiusScale = (radiusKm) => radiusKm / ASTRONOMICAL_UNIT_KM * SCENE_UNITS_PER_AU;
-const camera = new THREE.PerspectiveCamera(42, 1, 0.000001, 12000);
+const camera = new THREE.PerspectiveCamera(42, 1, 0.000001, 30000);
 camera.position.set(0, 0, 1);
 const renderer = new THREE.WebGLRenderer({ antialias: true, logarithmicDepthBuffer: true, powerPreference: "high-performance" });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -190,9 +191,9 @@ function buildStarCatalogFallback() {
     const y = 2 * u - 1;
     const radius = Math.sqrt(1 - y * y);
     const angle = v * Math.PI * 2;
-    positions[i * 3] = radius * Math.cos(angle) * 430;
-    positions[i * 3 + 1] = y * 430;
-    positions[i * 3 + 2] = radius * Math.sin(angle) * 430;
+    positions[i * 3] = radius * Math.cos(angle) * STAR_CATALOG_RADIUS;
+    positions[i * 3 + 1] = y * STAR_CATALOG_RADIUS;
+    positions[i * 3 + 2] = radius * Math.sin(angle) * STAR_CATALOG_RADIUS;
   }
   return positions;
 }
@@ -263,9 +264,9 @@ function loadOpenStarCatalog() {
         const ra = rightAscension * Math.PI / 180;
         const dec = declination * Math.PI / 180;
         const radius = Math.cos(dec);
-        positions[index * 3] = radius * Math.cos(ra) * 430;
-        positions[index * 3 + 1] = Math.sin(dec) * 430;
-        positions[index * 3 + 2] = radius * Math.sin(ra) * 430;
+        positions[index * 3] = radius * Math.cos(ra) * STAR_CATALOG_RADIUS;
+        positions[index * 3 + 1] = Math.sin(dec) * STAR_CATALOG_RADIUS;
+        positions[index * 3 + 2] = radius * Math.sin(ra) * STAR_CATALOG_RADIUS;
       });
       addStars(positions);
     })
@@ -290,6 +291,26 @@ const moonMesh = new THREE.Mesh(new THREE.SphereGeometry(earthRadiusScale(1737.4
 moonMesh.name = "open-data-moon";
 spaceGroup.add(moonMesh);
 
+let orbitGuides;
+function addOrbitGuides() {
+  orbitGuides = new THREE.Group();
+  orbitGuides.name = "true-scale-orbit-guides";
+  const radiiAu = [0.387, 0.723, 1, 1.524, 5.203, 9.537, 19.191, 30.07];
+  const material = new THREE.LineBasicMaterial({ color: "#6e9bb8", transparent: true, opacity: 0.28, depthWrite: false, toneMapped: false });
+  for (const radiusAu of radiiAu) {
+    const points = [];
+    for (let index = 0; index < 256; index += 1) {
+      const angle = index / 256 * Math.PI * 2;
+      points.push(new THREE.Vector3(Math.cos(angle) * radiusAu * SCENE_UNITS_PER_AU, 0, Math.sin(angle) * radiusAu * SCENE_UNITS_PER_AU));
+    }
+    const orbit = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(points), material);
+    orbit.name = "true-scale-orbit-guide-" + radiusAu;
+    orbitGuides.add(orbit);
+  }
+  orbitGuides.visible = false;
+  spaceGroup.add(orbitGuides);
+}
+
 function updateSpaceLayer() {
   const simulationDate = simulation.simulationDate();
   const toSceneVector = (vector) => new THREE.Vector3(vector.x, vector.z, vector.y).multiplyScalar(SCENE_UNITS_PER_AU);
@@ -312,12 +333,13 @@ buildEarth();
 loadRiverLayer();
 addMilkyWay();
 loadOpenStarCatalog();
+addOrbitGuides();
 
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.dampingFactor = 0.08;
 controls.minDistance = EARTH_SCENE_RADIUS * 1.15;
-controls.maxDistance = 10000;
+controls.maxDistance = 20000;
 controls.target.set(0, 0, 0);
 let viewMode = "local";
 const viewButtons = [...document.querySelectorAll("[data-view]")];
@@ -328,8 +350,10 @@ function setView(mode) {
   controls.enableDamping = viewMode === "system";
   if (viewMode === "system") {
     controls.target.set(0, 0, 0);
-    camera.position.set(0, 0, 8500);
+    if (orbitGuides) orbitGuides.visible = true;
+    camera.position.set(0, 1800, 4200);
   } else {
+    if (orbitGuides) orbitGuides.visible = false;
     controls.target.copy(earthGroup.position);
     const sunDirection = earthGroup.position.clone().multiplyScalar(-1).normalize();
     const reference = Math.abs(sunDirection.y) < 0.9 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0);
